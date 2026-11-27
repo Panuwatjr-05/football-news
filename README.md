@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ⚽ บอลเดลี่
 
-## Getting Started
+เว็บรวมข่าว **พรีเมียร์ลีก** และ **ลาลีกา** ทั้งภาษาไทยและอังกฤษ อัปเดตอัตโนมัติทุก 1 นาที (ใช้ส่วนตัว ฟรี 100%)
 
-First, run the development server:
+## เริ่มใช้งาน
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+เปิด http://localhost:3000
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### ผลบอล + ตารางคะแนน (ไม่บังคับ)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. สมัคร API key ฟรีที่ https://www.football-data.org/client/register
+2. คัดลอก `.env.example` เป็น `.env.local` แล้วใส่คีย์ `FOOTBALL_DATA_API_KEY=...`
+3. รีสตาร์ท `npm run dev`
 
-## Learn More
+## ฟีเจอร์
 
-To learn more about Next.js, take a look at the following resources:
+- ฟีดข่าวย้อนหลัง 7 วัน จาก BBC Sport, The Guardian, Sky Sports, ESPN, Football España, ไทยรัฐ, ข่าวสด, มติชน และ Google News (ไทย)
+- ถ้า RSS ไม่มีรูป จะดึงรูปปก (og:image) จากหน้าข่าว ส่วนข่าวจาก Google News จะใช้ภาพแทนสีตามลีก
+- เช็กข่าวใหม่ทุก 1 นาที แล้วขึ้นแถบ “มีข่าวใหม่ X ข่าว”
+- แท็บ ทั้งหมด / พรีเมียร์ลีก / ลาลีกา / ทีมโปรด, กรองภาษา, ค้นหา
+- ป้าย 🔴 ด่วน สำหรับข่าวยืนยัน/ทางการใน 6 ชม.ล่าสุด
+- ผลบอลเมื่อวาน–พรุ่งนี้ และตารางคะแนน (football-data.org)
+- ทีมโปรด + โหมดมืด (เก็บในเบราว์เซอร์)
+- แถบสกอร์สด (LIVE) ด้านบนเมื่อมีแมตช์กำลังเตะ + นับถอยหลังแมตช์ถัดไปของทีมโปรด
+- แท็บ 🔄 ซื้อขาย, รวมข่าวซ้ำ (“+N แหล่งข่าว”), ทำเครื่องหมายอ่านแล้ว, 🔖 บันทึกไว้อ่านภายหลัง
+- 🔔 แจ้งเตือนข่าวใหม่/ประตูของทีมโปรด (ต้องเปิดเว็บค้างไว้)
+- หน้าทีม `/team/<id>`: ฟอร์ม 5 นัด, โปรแกรมถัดไป, ผลล่าสุด (รวมบอลถ้วย) และข่าวของทีม
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## โครงสร้าง
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `src/lib/news.ts` | รายการ RSS feed, ดึง/รวม/ตัดข่าวซ้ำ, cache 90 วินาที |
+| `src/lib/teams.ts` | ชื่อทีม + คีย์เวิร์ด (ไทย/อังกฤษ) สำหรับติดแท็กทีมและลีก |
+| `src/lib/football.ts` | เรียก football-data.org (ผลบอล, ตารางคะแนน) |
+| `src/app/api/*` | API routes: `/api/news`, `/api/matches`, `/api/standings` |
+| `src/components/*` | หน้าเว็บ |
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+เพิ่มแหล่งข่าวได้ที่ `FEEDS` ใน `src/lib/news.ts` — เว็บนี้แสดงแค่หัวข้อ/เนื้อหาย่อและลิงก์กลับไปต้นทางเท่านั้น
