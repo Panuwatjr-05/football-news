@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Noto_Sans_Thai } from "next/font/google";
 import "./globals.css";
 
@@ -8,7 +8,10 @@ const thai = Noto_Sans_Thai({ variable: "--font-thai", subsets: ["thai", "latin"
 export const metadata: Metadata = {
   title: "บอลเดลี่ · ข่าวพรีเมียร์ลีก & ลาลีกา",
   description: "รวมข่าวพรีเมียร์ลีกและลาลีกาแบบอัปเดตอัตโนมัติ",
+  appleWebApp: { capable: true, title: "บอลเดลี่", statusBarStyle: "default" },
 };
+
+export const viewport: Viewport = { themeColor: "#0f9d58" };
 
 // Applies the saved theme before first paint so the page doesn't flash.
 const themeScript = `try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
