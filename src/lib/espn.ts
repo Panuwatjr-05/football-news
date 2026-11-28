@@ -85,7 +85,7 @@ interface EspnSummary {
   header?: {
     competitions?: {
       status?: { displayClock?: string; type?: { state?: string; detail?: string; shortDetail?: string } };
-      competitors?: { homeAway: string; score?: string; team: { logos?: { href: string }[] } }[];
+      competitors?: { homeAway: string; score?: string; team: { color?: string; alternateColor?: string; logos?: { href: string }[] } }[];
     }[];
   };
   boxscore?: { teams?: { homeAway?: string; team: { displayName: string }; statistics: EspnStat[] }[] };
@@ -193,6 +193,25 @@ function lineupOf(r: EspnRoster | undefined, subs: MatchEvent[]) {
   };
 }
 
+const hex = (s?: string) => (s && /^[0-9a-f]{6}$/i.test(s) ? `#${s.toLowerCase()}` : null);
+const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const close = (a: string, b: string) => {
+  const [x, y] = [rgb(a), rgb(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 110;
+};
+
+/** Each side's colour; when both clubs wear the same colour, the away side uses its second one. */
+function teamColors(c: NonNullable<NonNullable<EspnSummary["header"]>["competitions"]>[number] | undefined) {
+  const team = (side: string) => c?.competitors?.find((t) => t.homeAway === side)?.team;
+  const home = hex(team("home")?.color);
+  let away = hex(team("away")?.color);
+  if (home && away && close(home, away)) {
+    const alt = hex(team("away")?.alternateColor);
+    away = alt && !close(home, alt) ? alt : null;
+  }
+  return { home, away };
+}
+
 export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
   const slug = SLUG[m.competition];
   if (!slug) return null;
@@ -218,6 +237,7 @@ export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
     events,
     stats: homeBox && awayBox ? { home: statsOf(homeBox.statistics), away: statsOf(awayBox.statistics) } : null,
     lineups: { home: lineupOf(roster("home"), subs), away: lineupOf(roster("away"), subs) },
+    colors: teamColors(comp),
     venue: [s.gameInfo?.venue?.fullName, s.gameInfo?.venue?.address?.city].filter(Boolean).join(", ") || null,
     attendance: s.gameInfo?.attendance ?? null,
     referee: s.gameInfo?.officials?.[0]?.displayName ?? null,

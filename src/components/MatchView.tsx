@@ -13,24 +13,81 @@ import PageHeader, { HeaderLink } from "./PageHeader";
 type Tab = "timeline" | "stats" | "lineups";
 const muted = "text-zinc-500 dark:text-zinc-400";
 
-const STAT_LABELS: [string, string, boolean?][] = [
-  // key, label, fewer is better
-  ["possessionPct", "การครองบอล (%)"],
-  ["totalShots", "ยิงทั้งหมด"],
-  ["shotsOnTarget", "ยิงเข้ากรอบ"],
-  ["blockedShots", "ยิงถูกบล็อก"],
-  ["wonCorners", "เตะมุม"],
-  ["totalPasses", "การส่งบอล"],
-  ["passAccuracy", "ความแม่นยำการส่งบอล (%)"],
-  ["totalCrosses", "เปิดบอล"],
-  ["totalTackles", "แท็กเกิล"],
-  ["interceptions", "ตัดบอล"],
-  ["saves", "เซฟ"],
-  ["foulsCommitted", "ฟาวล์", true],
-  ["offsides", "ล้ำหน้า", true],
-  ["yellowCards", "ใบเหลือง", true],
-  ["redCards", "ใบแดง", true],
+interface StatDef {
+  key: string;
+  label: string;
+  /** Fewer is better (fouls, cards): the side with less leads. */
+  fewer?: boolean;
+  unit?: string;
+}
+const STAT_GROUPS: { title: string; rows: StatDef[] }[] = [
+  {
+    title: "การยิง",
+    rows: [
+      { key: "totalShots", label: "ยิงทั้งหมด" },
+      { key: "shotsOnTarget", label: "ยิงเข้ากรอบ" },
+      { key: "blockedShots", label: "ยิงถูกบล็อก" },
+      { key: "wonCorners", label: "เตะมุม" },
+    ],
+  },
+  {
+    title: "การส่งบอล",
+    rows: [
+      { key: "totalPasses", label: "การส่งบอล" },
+      { key: "passAccuracy", label: "ความแม่นยำการส่ง", unit: "%" },
+      { key: "totalCrosses", label: "เปิดบอล" },
+    ],
+  },
+  {
+    title: "เกมรับ",
+    rows: [
+      { key: "totalTackles", label: "แท็กเกิล" },
+      { key: "interceptions", label: "ตัดบอล" },
+      { key: "saves", label: "เซฟ" },
+    ],
+  },
+  {
+    title: "วินัย",
+    rows: [
+      { key: "foulsCommitted", label: "ฟาวล์", fewer: true },
+      { key: "offsides", label: "ล้ำหน้า", fewer: true },
+      { key: "yellowCards", label: "ใบเหลือง", fewer: true },
+      { key: "redCards", label: "ใบแดง", fewer: true },
+    ],
+  },
 ];
+
+// ---------- team colours ----------
+
+const lum = (h: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const mix = (h: string, to: string, t: number) =>
+  "#" +
+  [1, 3, 5]
+    .map((i) =>
+      Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + parseInt(to.slice(i, i + 2), 16) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("");
+/** CSS variables for a team colour: one for light pages, one for dark pages, and readable text on each. */
+function colorVars(name: string, hex: string | null, fallback: [string, string]): React.CSSProperties {
+  const light = hex ? (lum(hex) > 0.6 ? mix(hex, "#000000", 0.35) : hex) : fallback[0];
+  const dark = hex ? (lum(hex) < 0.05 ? mix(hex, "#ffffff", 0.45) : hex) : fallback[1];
+  const ink = (c: string) => (lum(c) > 0.45 ? "#18181b" : "#ffffff");
+  return { [`--${name}`]: light, [`--${name}-d`]: dark, [`--${name}-ink`]: ink(light), [`--${name}-ink-d`]: ink(dark) } as React.CSSProperties;
+}
+const TEAM_CLS = {
+  home: "bg-(--home) text-(--home-ink) dark:bg-(--home-d) dark:text-(--home-ink-d)",
+  away: "bg-(--away) text-(--away-ink) dark:bg-(--away-d) dark:text-(--away-ink-d)",
+};
+const TEAM_TEXT = { home: "text-(--home) dark:text-(--home-d)", away: "text-(--away) dark:text-(--away-d)" };
+
 
 const minuteNum = (m: string) => parseInt(m, 10) || 0;
 
@@ -188,45 +245,86 @@ function Timeline({ events }: { events: MatchEvent[] }) {
 
 // ---------- stats ----------
 
-function Stats({ stats, home, away }: { stats: NonNullable<NonNullable<MatchDetail["espn"]>["stats"]>; home: MatchTeam; away: MatchTeam }) {
-  const rows = STAT_LABELS.filter(([k]) => stats.home[k] !== undefined && stats.away[k] !== undefined);
-  if (rows.length === 0) return <Empty text="ยังไม่มีสถิติของนัดนี้" />;
+function TeamMark({ t }: { t: MatchTeam }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return t.crest ? <img src={t.crest} alt="" className="h-7 w-7 shrink-0 object-contain" /> : null;
+}
+
+function Possession({ h, a, home, away }: { h: number; a: number; home: MatchTeam; away: MatchTeam }) {
   return (
-    <div>
-      <div className="mb-2 flex items-center justify-between">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {home.crest ? <img src={home.crest} alt={home.name} className="h-6 w-6 object-contain" /> : <span>{home.name}</span>}
-        <span className="text-sm font-semibold">สถิติทีม</span>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {away.crest ? <img src={away.crest} alt={away.name} className="h-6 w-6 object-contain" /> : <span>{away.name}</span>}
+    <div className="rounded-xl bg-zinc-50 p-4 dark:bg-zinc-800/50">
+      <p className="text-center text-sm font-semibold text-zinc-600 dark:text-zinc-300">การครองบอล</p>
+      <div className="mt-2 flex items-center gap-3">
+        <TeamMark t={home} />
+        <span className={`text-2xl font-bold tabular-nums ${TEAM_TEXT.home}`}>{h}%</span>
+        <span className="flex-1" />
+        <span className={`text-2xl font-bold tabular-nums ${TEAM_TEXT.away}`}>{a}%</span>
+        <TeamMark t={away} />
       </div>
-      <dl className="space-y-3.5">
-        {rows.map(([k, label, fewer]) => {
-          const h = stats.home[k];
-          const a = stats.away[k];
-          const total = h + a;
-          const homeLeads = fewer ? h < a : h > a;
-          const awayLeads = fewer ? a < h : a > h;
-          const pill = "rounded-full bg-zinc-900 px-2 py-0.5 text-white dark:bg-white dark:text-zinc-900";
-          return (
-            <div key={k}>
-              <div className="flex items-center justify-between text-sm tabular-nums">
-                <dd className={`min-w-10 font-semibold ${homeLeads ? pill : ""}`}>{h}</dd>
-                <dt className="text-zinc-600 dark:text-zinc-300">{label}</dt>
-                <dd className={`min-w-10 text-right font-semibold ${awayLeads ? pill : ""}`}>{a}</dd>
-              </div>
-              <div className="mt-1.5 flex h-1.5 gap-1" aria-hidden>
-                <div className="flex flex-1 justify-end overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                  <div className={`rounded-full ${homeLeads ? "bg-zinc-900 dark:bg-white" : "bg-zinc-400 dark:bg-zinc-500"}`} style={{ width: total ? `${(h / total) * 100}%` : 0 }} />
-                </div>
-                <div className="flex flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
-                  <div className={`rounded-full ${awayLeads ? "bg-zinc-900 dark:bg-white" : "bg-zinc-400 dark:bg-zinc-500"}`} style={{ width: total ? `${(a / total) * 100}%` : 0 }} />
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </dl>
+      <div className="mt-3 flex h-2.5 gap-1 overflow-hidden rounded-full" role="img" aria-label={`${home.name} ${h}% ${away.name} ${a}%`}>
+        <span className={`rounded-l-full ${TEAM_CLS.home}`} style={{ flexGrow: h || 1 }} />
+        <span className={`rounded-r-full ${TEAM_CLS.away}`} style={{ flexGrow: a || 1 }} />
+      </div>
+    </div>
+  );
+}
+
+function StatRow({ d, h, a }: { d: StatDef; h: number; a: number }) {
+  const total = h + a;
+  const homeLeads = d.fewer ? h < a : h > a;
+  const awayLeads = d.fewer ? a < h : a > h;
+  const value = (v: number, side: TeamSide, leads: boolean) => (
+    <dd
+      className={`min-w-11 rounded-full px-2.5 py-0.5 text-center text-sm font-bold tabular-nums ${
+        leads ? TEAM_CLS[side] : "text-zinc-700 dark:text-zinc-300"
+      }`}
+    >
+      {v}
+      {d.unit}
+    </dd>
+  );
+  const bar = (v: number, side: TeamSide, leads: boolean) => (
+    <span className={`block h-full rounded-full ${TEAM_CLS[side]} ${leads ? "" : "opacity-30"}`} style={{ width: total ? `${(v / total) * 100}%` : "0%" }} />
+  );
+  return (
+    <div className="py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        {value(h, "home", homeLeads)}
+        <dt className="text-center text-sm text-zinc-600 dark:text-zinc-300">{d.label}</dt>
+        {value(a, "away", awayLeads)}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-1.5" aria-hidden>
+        <div className="flex h-1.5 justify-end overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">{bar(h, "home", homeLeads)}</div>
+        <div className="flex h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">{bar(a, "away", awayLeads)}</div>
+      </div>
+    </div>
+  );
+}
+
+function Stats({ espn, home, away }: { espn: NonNullable<MatchDetail["espn"]>; home: MatchTeam; away: MatchTeam }) {
+  const stats = espn.stats!;
+  const has = (k: string) => stats.home[k] !== undefined && stats.away[k] !== undefined;
+  const groups = STAT_GROUPS.map((g) => ({ ...g, rows: g.rows.filter((r) => has(r.key)) })).filter((g) => g.rows.length > 0);
+  if (groups.length === 0 && !has("possessionPct")) return <Empty text="ยังไม่มีสถิติของนัดนี้" />;
+  const style = {
+    ...colorVars("home", espn.colors.home, ["#18181b", "#f4f4f5"]),
+    ...colorVars("away", espn.colors.away, ["#71717a", "#a1a1aa"]),
+  };
+  return (
+    <div style={style}>
+      {has("possessionPct") && <Possession h={stats.home.possessionPct} a={stats.away.possessionPct} home={home} away={away} />}
+      <div className="mt-2 grid gap-x-10 md:grid-cols-2">
+        {groups.map((g) => (
+          <section key={g.title} className="mt-5">
+            <h4 className="mb-1 border-b border-zinc-100 pb-2 text-xs font-semibold text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">{g.title}</h4>
+            <dl>
+              {g.rows.map((d) => (
+                <StatRow key={d.key} d={d} h={stats.home[d.key]} a={stats.away[d.key]} />
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }
@@ -424,7 +522,7 @@ export default function MatchView({ data }: { data: MatchDetail }) {
             </div>
             <div role="tabpanel" className="p-4 sm:p-6">
               {tab === "timeline" && <Timeline events={espn.events} />}
-              {tab === "stats" && (espn.stats ? <Stats stats={espn.stats} home={m.home} away={m.away} /> : <Empty text="ยังไม่มีสถิติของนัดนี้" />)}
+              {tab === "stats" && (espn.stats ? <Stats espn={espn} home={m.home} away={m.away} /> : <Empty text="ยังไม่มีสถิติของนัดนี้" />)}
               {tab === "lineups" && <Lineups lineups={espn.lineups} home={m.home} away={m.away} />}
             </div>
           </section>

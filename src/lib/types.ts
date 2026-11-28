@@ -144,6 +144,8 @@ export interface MatchDetail {
     events: MatchEvent[];
     stats: { home: Record<string, number>; away: Record<string, number> } | null;
     lineups: { home: Lineup | null; away: Lineup | null };
+    /** Team colours as hex ("#da020e"), picked so the two sides look different. */
+    colors: { home: string | null; away: string | null };
     venue: string | null;
     attendance: number | null;
     referee: string | null;
