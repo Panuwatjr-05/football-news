@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "บอลเดลี่", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#0b7a45" };
+export const viewport: Viewport = { themeColor: "#000000" };
 
 // Applies the saved theme before first paint so the page doesn't flash.
 const themeScript = `try{var t=localStorage.getItem("theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;

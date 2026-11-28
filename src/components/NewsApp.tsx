@@ -7,6 +7,7 @@ import { TEAM_BY_ID, TEAMS } from "@/lib/teams";
 import type { Article, League, NewsResponse, SourceStatus } from "@/lib/types";
 import ArticleCard from "./ArticleCard";
 import { Icon, type IconName } from "./Icon";
+import Wordmark from "./Wordmark";
 import { LiveTicker } from "./LiveBits";
 import MyTeam, { ResultsStrip } from "./MyTeam";
 import { MatchesPanel, StandingsPanel } from "./SidePanels";
@@ -272,19 +273,19 @@ export default function NewsApp() {
   };
 
   const iconBtn =
-    "shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 p-3 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
+    "shrink-0 items-center gap-1.5 rounded-full border border-white/15 p-3 text-sm text-white hover:bg-white/10";
 
   return (
     <div className="min-h-screen pb-16 lg:pb-0">
       {/* ---------- header ---------- */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/85">
+      <header className="sticky top-0 z-30 bg-black">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:gap-3">
-          <div className={`items-center gap-2 ${searchOpen || q ? "hidden sm:flex" : "flex"}`}>
-            <Icon name="ball" className="h-7 w-7 text-pitch-ink" />
-            <div className="leading-tight">
-              <h1 className="whitespace-nowrap text-[22px] font-bold leading-tight">บอลเดลี่</h1>
-              <p className="hidden whitespace-nowrap text-xs text-zinc-500 lg:block dark:text-zinc-400">EPL & LaLiga · อัปเดตอัตโนมัติ</p>
-            </div>
+          <div className={`items-baseline gap-3 ${searchOpen || q ? "hidden sm:flex" : "flex"}`}>
+            <h1>
+              <Wordmark className="text-[24px]" />
+              <span className="sr-only"> บอลเดลี่</span>
+            </h1>
+            <p className="hidden whitespace-nowrap text-xs text-zinc-400 lg:block">EPL & LaLiga · อัปเดตอัตโนมัติ</p>
           </div>
           <div className={`relative ml-auto w-full min-w-0 sm:block sm:max-w-xs ${searchOpen || q ? "block" : "hidden"}`}>
             <input
@@ -293,10 +294,10 @@ export default function NewsApp() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="ค้นหาข่าว เช่น Arsenal, เรอัล…"
               aria-label="ค้นหาข่าว"
-              className="w-full rounded-full border border-zinc-200 bg-zinc-50 px-4 py-2 pr-8 text-sm outline-none placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:border-pitch focus:ring-2 focus:ring-pitch/20 dark:border-zinc-700 dark:bg-zinc-900"
+              className="w-full rounded-full border border-white/15 bg-white/10 px-4 py-2 pr-8 text-sm text-white outline-none placeholder:text-zinc-400 focus:border-white/40 focus:bg-white/15 focus:ring-2 focus:ring-white/15"
             />
             {q && (
-              <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200" aria-label="ล้างคำค้น">
+              <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white" aria-label="ล้างคำค้น">
                 <Icon name="x" />
               </button>
             )}
@@ -304,7 +305,7 @@ export default function NewsApp() {
           {searchOpen || q ? (
             <button
               onClick={() => (setQ(""), setSearchOpen(false))}
-              className="shrink-0 rounded-full px-2 py-2 text-sm font-medium text-zinc-600 sm:hidden dark:text-zinc-300"
+              className="shrink-0 rounded-full px-2 py-2 text-sm font-medium text-zinc-300 hover:text-white sm:hidden"
             >
               ยกเลิก
             </button>
@@ -324,7 +325,7 @@ export default function NewsApp() {
           </button>
           <button
             onClick={toggleNotify}
-            className={`${iconBtn} hidden sm:inline-flex ${notify ? "border-pitch bg-pitch/10 text-pitch-ink" : ""}`}
+            className={`${iconBtn} hidden sm:inline-flex ${notify ? "border-[#3ddc84]/60 bg-[#3ddc84]/15 text-[#3ddc84]" : ""}`}
             title={notify ? "ปิดการแจ้งเตือน" : "เปิดการแจ้งเตือนข่าว/ประตูของทีมโปรด"}
             aria-label="การแจ้งเตือน"
           >

@@ -1,4 +1,4 @@
-import { Icon } from "./Icon";
+import Wordmark from "./Wordmark";
 
 /**
  * Shown while the client-only app loads. It mirrors the real layout (header,
@@ -11,11 +11,10 @@ export default function PageSkeleton() {
       <p className="sr-only" role="status">
         กำลังโหลด…
       </p>
-      <div className="border-b border-zinc-200 bg-white/85 dark:border-zinc-800 dark:bg-zinc-950/85">
+      <div className="bg-black">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
-          <Icon name="ball" className="h-7 w-7 text-pitch-ink" />
-          <span className="text-[22px] font-bold leading-tight">บอลเดลี่</span>
-          <span className={`ml-auto h-9 w-9 rounded-full sm:w-64 ${bar}`} />
+          <Wordmark className="text-[24px]" />
+          <span className="ml-auto h-[42px] w-[42px] animate-pulse rounded-full bg-white/10 sm:w-80" />
         </div>
       </div>
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_340px]">
