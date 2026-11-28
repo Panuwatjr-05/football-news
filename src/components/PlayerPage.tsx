@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ageOn, detectPlayers, PLAYER_BY_ID, PLAYERS, POSITION_TH } from "@/lib/players";
+import { ageOn, detectPlayers, PLAYER_BY_ID, PLAYERS, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
-import type { ApiError, Article, NewsResponse, PlayerStats, ScorerRow } from "@/lib/types";
-import ArticleCard, { LeagueChip } from "./ArticleCard";
+import type { ApiError, Article, NewsResponse, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
+import ArticleCard from "./ArticleCard";
 import { Icon } from "./Icon";
 import PageHeader, { HeaderLink } from "./PageHeader";
 import { Err, Loading, NoKey } from "./SidePanels";
@@ -48,7 +48,7 @@ function Legend() {
 }
 
 /** Goals and assists per competition as stacked bars on one scale, so the competitions compare directly. */
-function Involvement({ rows }: { rows: { title: string; row: ScorerRow }[] }) {
+function Involvement({ rows }: { rows: { title: string; row: { goals: number; assists: number } }[] }) {
   const max = Math.max(...rows.map((r) => r.row.goals + r.row.assists), 1);
   return (
     <div>
@@ -111,7 +111,7 @@ function ScorerChart({ top, me, fdId, league }: { top: ScorerRow[]; me: ScorerRo
           return (
             <li
               key={r.player.id}
-              className={`grid grid-cols-[1.5rem_minmax(0,8.5rem)_1fr_1.75rem] items-center gap-2 rounded-lg px-2 py-1.5 text-sm sm:grid-cols-[1.75rem_minmax(0,12rem)_1fr_2rem] ${
+              className={`grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem_1.5rem] items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${
                 mine ? "bg-emerald-50 font-semibold dark:bg-emerald-950/40" : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
               } ${outside && i === rows.length - 1 ? "mt-2 border-t border-dashed border-zinc-200 dark:border-zinc-700" : ""}`}
               title={`${r.player.name} (${r.team.name}): ${r.goals} ประตู จาก ${r.played} นัด`}
@@ -183,7 +183,7 @@ function CompetitionTable({ rows }: { rows: { title: string; row: ScorerRow | nu
   );
 }
 
-function SeasonStats({ stats, league, fdId }: { stats: PlayerStats; league: "epl" | "laliga"; fdId: number }) {
+function SeasonStats({ stats, league }: { stats: PlayerStats; league: "epl" | "laliga" }) {
   const comps = [
     { title: LEAGUE_TH[league], row: stats.league },
     { title: "แชมเปียนส์ลีก", row: stats.ucl },
@@ -214,11 +214,205 @@ function SeasonStats({ stats, league, fdId }: { stats: PlayerStats; league: "epl
           <CompetitionTable rows={comps} />
         </div>
       </section>
-      <ScorerChart top={stats.leagueTop ?? []} me={stats.league} fdId={fdId} league={LEAGUE_TH[league]} />
       <p className={`text-xs ${muted}`}>
         จากรายชื่อผู้ทำประตูของ football-data.org อัปเดตทุก 10 นาที นักเตะที่ยังไม่มีประตูหรือแอสซิสต์จะยังไม่มีจำนวนนัดที่ลงเล่น
       </p>
     </div>
+  );
+}
+
+// ---------- profile (ESPN) ----------
+
+const lum = (h: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+/** "2026/27": seasons run August to May. */
+function seasonLabel(now: number) {
+  const d = new Date(now);
+  const y = d.getUTCMonth() >= 6 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+  return `${y}/${String(y + 1).slice(2)}`;
+}
+
+const thDate = (iso: string) => new Date(iso).toLocaleDateString("th-TH-u-ca-gregory", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+function Fact({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
+  return (
+    <div className="min-w-0 border-b border-zinc-100 py-3 dark:border-zinc-800">
+      <dd className="truncate text-base font-semibold">{value}</dd>
+      <dt className={`text-xs ${muted}`}>
+        {label}
+        {sub && <span> · {sub}</span>}
+      </dt>
+    </div>
+  );
+}
+
+/** A small pitch, attacking upwards, with the player's zone marked. */
+function PositionPitch({ pos, label }: { pos: Position; label: string }) {
+  const y = { FW: 14, MF: 44, DF: 72, GK: 90 }[pos];
+  return (
+    <div>
+      <p className="text-sm font-semibold">ตำแหน่ง</p>
+      <p className={`text-sm ${muted}`}>{label}</p>
+      <div className="relative mx-auto mt-3 aspect-[3/4] w-full max-w-[120px] sm:max-w-[180px] overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800" aria-hidden>
+        <div className="absolute inset-2 rounded border border-zinc-300 dark:border-zinc-600" />
+        <div className="absolute inset-x-2 top-1/2 border-t border-zinc-300 dark:border-zinc-600" />
+        <div className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-zinc-300 dark:border-zinc-600" />
+        <div className="absolute left-1/2 top-2 h-7 w-1/2 -translate-x-1/2 border border-t-0 border-zinc-300 dark:border-zinc-600" />
+        <div className="absolute bottom-2 left-1/2 h-7 w-1/2 -translate-x-1/2 border border-b-0 border-zinc-300 dark:border-zinc-600" />
+        <span
+          className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full px-2.5 py-1 text-xs font-bold text-white shadow ${GOAL_CLS}`}
+          style={{ top: `${y}%` }}
+        >
+          {pos}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Hero({ player, profile, shirt, now }: { player: Player; profile: PlayerProfile | null; shirt: number | string | null; now: number }) {
+  const team = TEAM_BY_ID[player.team];
+  const color = profile?.teamColor ?? null;
+  const ink = color ? (lum(color) > 0.45 ? "#18181b" : "#ffffff") : undefined;
+  return (
+    <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="player-name">
+      <div className={`flex items-center gap-4 px-5 py-5 sm:gap-5 ${color ? "" : "bg-zinc-900 text-white"}`} style={color ? { background: color, color: ink } : undefined}>
+        <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-white/90 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={crestOf(team.fdId)} alt="" className="h-12 w-12 object-contain" />
+          {shirt ? (
+            <span className="absolute -bottom-2 -right-2 rounded-lg bg-black px-2 py-0.5 text-sm font-black tabular-nums text-white ring-2 ring-white">{shirt}</span>
+          ) : null}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h1 id="player-name" className="text-2xl font-bold leading-tight text-balance sm:text-3xl" lang="en">
+            {player.name}
+          </h1>
+          <p className="mt-0.5 opacity-85">{player.nameTh}</p>
+          <Link href={`/team/${team.id}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-2 hover:underline">
+            {team.name}
+            <span className="opacity-70">·</span>
+            <span className="opacity-85">{player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"}</span>
+          </Link>
+        </div>
+      </div>
+      <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,1fr)_200px]">
+        <dl className="grid grid-cols-2 gap-x-6">
+          <Fact label="ส่วนสูง" value={profile?.heightCm ? `${profile.heightCm} ซม.` : "–"} />
+          <Fact label="น้ำหนัก" value={profile?.weightKg ? `${profile.weightKg} กก.` : "–"} />
+          <Fact
+            label="อายุ"
+            value={profile?.dob ? `${ageOn(profile.dob, now)} ปี` : "–"}
+            sub={profile?.dob ? thDate(profile.dob) : undefined}
+          />
+          <Fact label="เบอร์เสื้อ" value={shirt ?? "–"} />
+          <Fact
+            label="สัญชาติ"
+            value={
+              profile?.country ? (
+                <span className="flex items-center gap-2" lang="en">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {profile.flag && <img src={profile.flag} alt="" className="h-4 w-6 rounded-sm object-cover ring-1 ring-black/10" />}
+                  {profile.country}
+                </span>
+              ) : (
+                "–"
+              )
+            }
+          />
+          <Fact label="ตำแหน่ง" value={POSITION_TH[player.pos]} />
+        </dl>
+        <PositionPitch pos={player.pos} label={POSITION_TH[player.pos]} />
+      </div>
+    </section>
+  );
+}
+
+function Card({ red }: { red?: boolean }) {
+  return <span className={`inline-block h-3.5 w-2.5 rounded-[2px] ${red ? "bg-red-600" : "bg-yellow-400"}`} aria-hidden />;
+}
+
+function SeasonCard({ title, crest, s }: { title: string; crest?: string; s: PlayerSeason }) {
+  const cells: [string, React.ReactNode][] = [
+    ["ประตู", s.goals],
+    ["แอสซิสต์", s.assists],
+    ["ตัวจริง", s.starts],
+    ["ลงเล่น", s.apps],
+    ["ยิง (เข้ากรอบ)", <>{s.shots} <span className={`text-sm font-medium ${muted}`}>({s.shotsOnTarget})</span></>],
+    ["ประตูต่อนัด", s.apps ? (s.goals / s.apps).toFixed(2) : "–"],
+    ["ใบเหลือง", <span key="y" className="inline-flex items-center gap-2"><Card />{s.yellow}</span>],
+    ["ใบแดง", <span key="r" className="inline-flex items-center gap-2"><Card red />{s.red}</span>],
+  ];
+  return (
+    <section className="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <h3 className="flex items-center gap-2.5 border-b border-zinc-100 px-5 py-3.5 font-bold dark:border-zinc-800">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {crest && <img src={crest} alt="" className="h-6 w-6 object-contain" />}
+        {title}
+      </h3>
+      <dl className="grid grid-cols-2 gap-y-5 px-5 py-5 text-center sm:grid-cols-4">
+        {cells.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dd className="text-2xl font-bold tabular-nums leading-none">{value}</dd>
+            <dt className={`mt-1.5 text-xs ${muted}`}>{label}</dt>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/** Percentile radar against everyone in the same position in the league. */
+function Traits({ traits, vs }: { traits: PlayerTrait[]; vs: string }) {
+  const n = traits.length;
+  const size = 300;
+  const c = size / 2;
+  const r = 80;
+  const at = (i: number, k: number) => {
+    const a = -Math.PI / 2 + (i / n) * Math.PI * 2;
+    return [c + Math.cos(a) * r * k, c + Math.sin(a) * r * k] as const;
+  };
+  const ring = (k: number) => traits.map((_, i) => at(i, k).join(",")).join(" ");
+  const shape = traits.map((t, i) => at(i, Math.max((t.pct ?? 0) / 100, 0.03)).join(",")).join(" ");
+  return (
+    <section className={card}>
+      <h3 className="font-bold">จุดเด่น</h3>
+      <p className={`text-xs ${muted}`}>เปอร์เซ็นไทล์ เทียบกับ{vs} (ต่อนัด)</p>
+      <svg viewBox={`0 0 ${size} ${size}`} className="mx-auto mt-2 w-full max-w-[320px] overflow-visible" role="img" aria-label={traits.map((t) => `${t.label} ${t.pct ?? "ไม่มีข้อมูล"}`).join(", ")}>
+        {[0.25, 0.5, 0.75, 1].map((k) => (
+          <polygon key={k} points={ring(k)} fill="none" className="stroke-zinc-200 dark:stroke-zinc-700" strokeWidth={1} strokeDasharray={k === 1 ? undefined : "3 3"} />
+        ))}
+        {traits.map((_, i) => {
+          const [x, y] = at(i, 1);
+          return <line key={i} x1={c} y1={c} x2={x} y2={y} className="stroke-zinc-200 dark:stroke-zinc-700" strokeWidth={1} />;
+        })}
+        <polygon points={shape} className="fill-[#0b7a45]/25 stroke-[#0b7a45] dark:fill-[#1f9e5a]/30 dark:stroke-[#1f9e5a]" strokeWidth={2} strokeLinejoin="round" />
+        {traits.map((t, i) => {
+          const [x, y] = at(i, Math.max((t.pct ?? 0) / 100, 0.03));
+          return (
+            <circle key={t.label} cx={x} cy={y} r={4} className="fill-[#0b7a45] stroke-white dark:fill-[#1f9e5a] dark:stroke-zinc-900" strokeWidth={2}>
+              <title>{`${t.label}: ${t.pct === null ? "ข้อมูลไม่พอ" : `ดีกว่า ${t.pct}% ของ${vs}`}`}</title>
+            </circle>
+          );
+        })}
+        {traits.map((t, i) => {
+          const [x, y] = at(i, 1.22);
+          const anchor = Math.abs(x - c) < 8 ? "middle" : x > c ? "start" : "end";
+          return (
+            <text key={t.label} x={x} y={y} textAnchor={anchor} dominantBaseline="middle" className="fill-zinc-600 text-[12px] dark:fill-zinc-300">
+              {t.label}{" "}
+              <tspan className="fill-zinc-900 font-bold dark:fill-white">{t.pct === null ? "–" : `${t.pct}%`}</tspan>
+            </text>
+          );
+        })}
+      </svg>
+    </section>
   );
 }
 
@@ -249,6 +443,7 @@ export default function PlayerPage({ id }: { id: string }) {
   const savedSet = useMemo(() => new Set(saved.map((a) => a.id)), [saved]);
   const data = stats && !("error" in stats) ? stats : null;
   const person = data?.person;
+  const profile = data?.profile ?? null;
   const teammates = PLAYERS.filter((p) => p.team === player.team && p.id !== id);
 
   return (
@@ -261,46 +456,47 @@ export default function PlayerPage({ id }: { id: string }) {
         </HeaderLink>
       </PageHeader>
 
-      <main className="mx-auto max-w-4xl px-4 py-6">
-        {/* profile */}
-        <section className="flex flex-wrap items-center gap-5 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="player-name">
-          <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-zinc-100 dark:bg-zinc-800">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={crestOf(team.fdId)} alt="" className="h-12 w-12 object-contain" />
-            {person?.shirtNumber ? (
-              <span className="absolute -bottom-2 -right-2 rounded-lg bg-black px-2 py-0.5 text-sm font-black tabular-nums text-white">
-                {person.shirtNumber}
-              </span>
-            ) : null}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="mb-1">
-              <LeagueChip league={player.league} />
-            </div>
-            <h1 id="player-name" className="text-2xl font-bold leading-tight text-balance sm:text-3xl" lang="en">
-              {player.name}
-            </h1>
-            <p className="mt-0.5 text-zinc-600 dark:text-zinc-300">{player.nameTh}</p>
-            <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-zinc-600 dark:text-zinc-300">
-              <span>{POSITION_TH[player.pos]}</span>
-              {person?.dateOfBirth && <span>อายุ {ageOn(person.dateOfBirth, now)} ปี</span>}
-              {person?.nationality && <span lang="en">{person.nationality}</span>}
-              <Link href={`/team/${team.id}`} className="font-medium text-pitch-ink hover:underline">
-                {team.name}
-              </Link>
-            </p>
-          </div>
-        </section>
+      <main className="mx-auto max-w-6xl px-4 py-6">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="space-y-4">
+            <Hero player={player} profile={profile} shirt={profile?.jersey ?? person?.shirtNumber ?? null} now={now} />
 
-        {/* season stats */}
-        <h2 className="mb-3 mt-8 text-lg font-bold">สถิติฤดูกาลนี้</h2>
-        {!stats ? (
-          <Loading />
-        ) : "error" in stats ? (
-          stats.error === "no_key" ? <NoKey /> : <Err msg={stats.message} onRetry={() => (setStats(null), setAttempt((n) => n + 1))} />
-        ) : (
-          <SeasonStats stats={stats} league={player.league} fdId={player.fdId} />
-        )}
+            {/* season stats */}
+            <h2 className="pt-2 text-lg font-bold">สถิติฤดูกาล {seasonLabel(now)}</h2>
+            {!stats ? (
+              <Loading />
+            ) : "error" in stats ? (
+              stats.error === "no_key" ? <NoKey /> : <Err msg={stats.message} onRetry={() => (setStats(null), setAttempt((n) => n + 1))} />
+            ) : profile ? (
+              <>
+                <SeasonCard title={`${player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"} ${seasonLabel(now)}`} s={profile.league} />
+                {profile.ucl && <SeasonCard title={`แชมเปียนส์ลีก ${seasonLabel(now)}`} s={profile.ucl} />}
+                {profile.league.goals + profile.league.assists + (profile.ucl ? profile.ucl.goals + profile.ucl.assists : 0) > 0 && (
+                  <section className={card}>
+                    <Involvement
+                      rows={[
+                        { title: player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา", row: profile.league },
+                        ...(profile.ucl ? [{ title: "แชมเปียนส์ลีก", row: profile.ucl }] : []),
+                      ]}
+                    />
+                  </section>
+                )}
+              </>
+            ) : (
+              <SeasonStats stats={stats} league={player.league} />
+            )}
+          </div>
+
+          <aside className="space-y-4">
+            {profile && profile.traits.some((t) => t.pct !== null) && <Traits traits={profile.traits} vs={profile.traitsVs} />}
+            {data && <ScorerChart top={data.leagueTop ?? []} me={data.league} fdId={player.fdId} league={player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"} />}
+            {data && (
+              <p className={`px-1 text-xs ${muted}`}>
+                ข้อมูลตัวนักเตะและสถิติจาก ESPN อัปเดตทุก 6 ชั่วโมง · ตารางดาวซัลโวจาก football-data.org
+              </p>
+            )}
+          </aside>
+        </div>
 
         {/* news */}
         <h2 className="mb-3 mt-8 text-lg font-bold">

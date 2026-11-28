@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { hasDb } from "@/lib/db";
+import { warmPlayers } from "@/lib/espnPlayers";
 import { warmCache } from "@/lib/football";
 import { getNews } from "@/lib/news";
 
@@ -25,6 +26,7 @@ export async function GET(req: Request) {
   const data = await getNews();
   // Also top up the shared football-data cache a few entries per run, so team and
   // player pages always have a saved copy when visitors arrive in a burst.
+  const squads = await warmPlayers().catch(() => 0);
   const warm = await warmCache(Math.min(Number(new URL(req.url).searchParams.get("warm")) || 6, 9)).catch(() => null);
   const down = data.sources.filter((s) => !s.ok).map((s) => s.name);
   return Response.json({
@@ -34,6 +36,7 @@ export async function GET(req: Request) {
     sourcesDown: down,
     fetchedAt: data.fetchedAt,
     warmed: warm?.refreshed.length ?? 0,
+    squadPlayers: squads,
     warmFailed: warm?.failed.length ?? 0,
   });
 }

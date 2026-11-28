@@ -96,6 +96,8 @@ export interface PlayerStats {
   leagueScorers: number;
   /** The league's top scorers (up to 10), for the comparison chart. */
   leagueTop: ScorerRow[];
+  /** From ESPN; null when the player couldn't be found there. */
+  profile: PlayerProfile | null;
 }
 
 export type TeamSide = "home" | "away";
@@ -164,4 +166,47 @@ export interface MatchDetail {
     attendance: number | null;
     referee: string | null;
   } | null;
+}
+
+/** One competition's season totals for a player, from ESPN. */
+export interface PlayerSeason {
+  apps: number;
+  starts: number;
+  goals: number;
+  assists: number;
+  shots: number;
+  shotsOnTarget: number;
+  fouls: number;
+  fouled: number;
+  offsides: number;
+  yellow: number;
+  red: number;
+  saves: number;
+  shotsFaced: number;
+  conceded: number;
+}
+
+export interface PlayerTrait {
+  label: string;
+  /** Percentile against players in the same position; null when there's too little data. */
+  pct: number | null;
+}
+
+/** Bio, season stats and traits from ESPN's squad lists. */
+export interface PlayerProfile {
+  espnId: string;
+  team: string;
+  teamColor: string | null;
+  position: string;
+  heightCm: number | null;
+  weightKg: number | null;
+  dob: string | null;
+  country: string | null;
+  flag: string | null;
+  jersey: string | null;
+  league: PlayerSeason;
+  ucl: PlayerSeason | null;
+  traits: PlayerTrait[];
+  /** Who the traits compare against, e.g. "กองหน้า 61 คนในลีก". */
+  traitsVs: string;
 }
