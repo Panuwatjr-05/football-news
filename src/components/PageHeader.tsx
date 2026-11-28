@@ -10,9 +10,11 @@ export default function PageHeader({ children }: { children?: React.ReactNode })
       <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3">
         <Link
           href="/"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 text-sm text-zinc-300 hover:bg-white/10 hover:text-white"
+          className="group inline-flex shrink-0 items-center gap-2 rounded-full border border-white/15 bg-white/5 py-1 pl-1 pr-3.5 text-sm font-semibold text-zinc-100 transition-colors hover:border-white/30 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
-          <Icon name="arrowLeft" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-black transition-transform duration-200 group-hover:-translate-x-0.5 motion-reduce:transition-none">
+            <Icon name="arrowLeft" />
+          </span>
           หน้าข่าว
         </Link>
         <div className="ml-auto flex items-center gap-1">{children}</div>
