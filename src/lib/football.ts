@@ -1,5 +1,7 @@
 import "server-only";
-import { readCache, writeCache } from "./db";
+import { cacheTimes, readCache, writeCache } from "./db";
+import { PLAYERS } from "./players";
+import { TEAMS } from "./teams";
 import type { League, Match, PersonInfo, ScorerRow, StandingRow } from "./types";
 
 // Free tier of https://www.football-data.org — 10 requests/minute.
@@ -35,9 +37,20 @@ async function fd<T>(path: string, ttlMs: number): Promise<T> {
       return shared.data;
     }
     const stale = [mem, shared].filter(Boolean).sort((a, b) => b!.ts - a!.ts)[0] as { data: T; ts: number } | undefined;
+    const get = () =>
+      fetch(BASE + path, { headers: { "X-Auth-Token": key }, cache: "no-store", signal: AbortSignal.timeout(10_000) });
     let res: Response;
     try {
-      res = await fetch(BASE + path, { headers: { "X-Auth-Token": key }, cache: "no-store", signal: AbortSignal.timeout(10_000) });
+      res = await get();
+      // Over the 10-a-minute limit with nothing saved to show: wait for the counter
+      // to reset (the API says how long) and try once more, rather than fail.
+      if (res.status === 429 && !stale) {
+        const wait = Number(res.headers.get("x-requestcounter-reset")) || 15;
+        if (wait <= 25) {
+          await new Promise((r) => setTimeout(r, (wait + 1) * 1000));
+          res = await get();
+        }
+      }
     } catch (e) {
       if (stale) return stale.data;
       throw e;
@@ -230,4 +243,44 @@ interface FdPerson {
 export async function getPerson(fdId: number): Promise<PersonInfo> {
   const p = await fd<FdPerson>(`/persons/${fdId}`, 24 * 3_600_000);
   return { id: p.id, name: p.name, dateOfBirth: p.dateOfBirth, nationality: p.nationality, shirtNumber: p.shirtNumber ?? null };
+}
+
+// ---------- cache warm-up ----------
+
+/**
+ * Refresh the shared cache a few entries at a time, called by the scheduled job.
+ * Every team and player page then always has a saved copy to fall back on, so a
+ * burst of visitors past the 10-a-minute limit never sees an error. Entries never
+ * fetched come first, then the oldest.
+ */
+export async function warmCache(budget = 6): Promise<{ refreshed: string[]; failed: string[] }> {
+  const year = seasonYear();
+  const TEN_MIN = 10 * 60_000;
+  const jobs: { key: string; ttl: number; run: () => Promise<unknown> }[] = [
+    { key: `/competitions/PL/standings`, ttl: TEN_MIN, run: () => getStandings("epl") },
+    { key: `/competitions/PD/standings`, ttl: TEN_MIN, run: () => getStandings("laliga") },
+    ...(["PL", "PD", "CL"] as const).map((c) => ({ key: `/competitions/${c}/scorers?limit=100`, ttl: TEN_MIN, run: () => getScorers(c) })),
+    ...TEAMS.map((t) => ({ key: `/teams/${t.fdId}/matches?season=${year}`, ttl: TEN_MIN, run: () => teamSeason(t.fdId, year) })),
+    ...PLAYERS.map((p) => ({ key: `/persons/${p.fdId}`, ttl: 24 * 3_600_000, run: () => getPerson(p.fdId) })),
+  ];
+  const ages = await cacheTimes(jobs.map((j) => `fd:${j.key}`));
+  const now = Date.now();
+  // Only entries past their freshness, most overdue first (never fetched counts as most).
+  const due = jobs
+    .map((j) => ({ ...j, overdue: now - (ages.get(`fd:${j.key}`) ?? 0) - j.ttl }))
+    .filter((j) => j.overdue > 0)
+    .sort((a, b) => b.overdue - a.overdue)
+    .slice(0, budget);
+
+  const refreshed: string[] = [];
+  const failed: string[] = [];
+  for (const j of due) {
+    try {
+      await j.run();
+      refreshed.push(j.key);
+    } catch {
+      failed.push(j.key);
+    }
+  }
+  return { refreshed, failed };
 }

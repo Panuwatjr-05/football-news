@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { hasDb } from "@/lib/db";
+import { warmCache } from "@/lib/football";
 import { getNews } from "@/lib/news";
 
 // Called every 30 minutes by an outside scheduler (cron-job.org), so stories are
@@ -22,6 +23,9 @@ export async function GET(req: Request) {
   if (!authorized(req)) return Response.json({ error: "unauthorized" }, { status: 401 });
 
   const data = await getNews();
+  // Also top up the shared football-data cache a few entries per run, so team and
+  // player pages always have a saved copy when visitors arrive in a burst.
+  const warm = await warmCache(Math.min(Number(new URL(req.url).searchParams.get("warm")) || 6, 9)).catch(() => null);
   const down = data.sources.filter((s) => !s.ok).map((s) => s.name);
   return Response.json({
     ok: true,
@@ -29,5 +33,7 @@ export async function GET(req: Request) {
     stories: data.sources.reduce((n, s) => n + s.count, 0),
     sourcesDown: down,
     fetchedAt: data.fetchedAt,
+    warmed: warm?.refreshed.length ?? 0,
+    warmFailed: warm?.failed.length ?? 0,
   });
 }

@@ -94,6 +94,8 @@ export interface PlayerStats {
   ucl: ScorerRow | null;
   /** How many players are in the league scorer list we ranked against. */
   leagueScorers: number;
+  /** The league's top scorers (up to 10), for the comparison chart. */
+  leagueTop: ScorerRow[];
 }
 
 export type TeamSide = "home" | "away";
@@ -122,6 +124,15 @@ export interface LineupPlayer {
   yellow: number;
   red: number;
   ownGoals: number;
+  shots: number;
+  shotsOnTarget: number;
+  saves: number;
+  /** Goals the team let in while the player was on the pitch. */
+  conceded: number;
+  fouls: number;
+  fouled: number;
+  /** Our own 1–10 score from the match stats; null when the player didn't play. */
+  rating: number | null;
   /** Minute the player came on / went off, when substituted. */
   inAt?: string;
   outAt?: string;

@@ -329,6 +329,95 @@ function Stats({ espn, home, away }: { espn: NonNullable<MatchDetail["espn"]>; h
   );
 }
 
+// ---------- player ratings ----------
+
+/** FotMob-style colour bands: 8+ blue, 7+ green, 6+ amber, below red. */
+function ratingCls(r: number) {
+  return r >= 8 ? "bg-sky-600 text-white" : r >= 7 ? "bg-emerald-600 text-white" : r >= 6 ? "bg-amber-400 text-zinc-900" : "bg-red-600 text-white";
+}
+
+function RatingChip({ r, big }: { r: number; big?: boolean }) {
+  return (
+    <span className={`shrink-0 rounded-md font-bold tabular-nums ${big ? "px-2.5 py-1 text-xl" : "px-1.5 py-0.5 text-xs"} ${ratingCls(r)}`}>{r.toFixed(1)}</span>
+  );
+}
+
+/** The few numbers that explain a rating, most telling first. */
+function reasons(p: LineupPlayer): string[] {
+  const out: string[] = [];
+  if (p.goals) out.push(`ยิง ${p.goals} ประตู`);
+  if (p.assists) out.push(`${p.assists} แอสซิสต์`);
+  if (p.ownGoals) out.push("ทำเข้าประตูตัวเอง");
+  if (p.red) out.push("โดนใบแดง");
+  if (p.saves) out.push(`เซฟ ${p.saves} ครั้ง`);
+  if (p.shotsOnTarget) out.push(`ยิงเข้ากรอบ ${p.shotsOnTarget}`);
+  if (p.conceded && (p.pos === "G" || /^(CD|CB|LB|RB|LWB|RWB|D)/.test(p.pos))) out.push(`เสีย ${p.conceded} ประตู`);
+  if (p.yellow) out.push("ใบเหลือง");
+  if (p.fouls >= 2) out.push(`ฟาวล์ ${p.fouls} ครั้ง`);
+  if (p.fouled >= 2) out.push(`โดนฟาวล์ ${p.fouled} ครั้ง`);
+  if (p.shots && !p.shotsOnTarget) out.push(`ยิง ${p.shots} ไม่เข้ากรอบ`);
+  return out.slice(0, 3);
+}
+
+function Standout({ title, p, team, tone }: { title: string; p: LineupPlayer; team: MatchTeam; tone: "best" | "worst" }) {
+  const why = reasons(p);
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-3 p-4">
+      <div className="min-w-0 flex-1">
+        <p className={`flex items-center gap-1.5 text-xs font-semibold ${tone === "best" ? "text-sky-700 dark:text-sky-400" : "text-red-700 dark:text-red-400"}`}>
+          {tone === "best" ? "★" : "▼"} {title}
+        </p>
+        <p className="mt-1 truncate text-base font-bold" lang="en">
+          {p.name}
+        </p>
+        <p className={`flex items-center gap-1.5 text-xs ${muted}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {team.crest && <img src={team.crest} alt="" className="h-3.5 w-3.5 object-contain" />}
+          <span className="truncate">{team.name}</span>
+          {p.number && <span className="tabular-nums">· #{p.number}</span>}
+        </p>
+        {why.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1">
+            {why.map((w) => (
+              <li key={w} className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                {w}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <RatingChip r={p.rating!} big />
+    </div>
+  );
+}
+
+/** Best player of the match and the weakest starter, from our stat-based ratings. */
+function Standouts({ espn, home, away }: { espn: NonNullable<MatchDetail["espn"]>; home: MatchTeam; away: MatchTeam }) {
+  const all = (["home", "away"] as const).flatMap((side) => {
+    const l = espn.lineups[side];
+    return l ? [...l.lines.flat(), ...l.bench].filter((p) => p.rating !== null).map((p) => ({ p, team: side === "home" ? home : away })) : [];
+  });
+  if (all.length < 2) return null;
+  // Ties: the more involved player (goals, assists, shots) wins the award; for the worst, the starter on longest.
+  const involvement = (p: LineupPlayer) => p.goals * 3 + p.assists * 2 + p.shotsOnTarget + p.saves;
+  const best = [...all].sort((a, b) => b.p.rating! - a.p.rating! || involvement(b.p) - involvement(a.p))[0];
+  const worst = all
+    .filter((x) => x.p.starter && x !== best)
+    .sort((a, b) => a.p.rating! - b.p.rating! || Number(!!a.p.outAt) - Number(!!b.p.outAt))[0];
+  const live = espn.state === "in";
+  return (
+    <section className="mt-4 overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" aria-label="ผู้เล่นเด่นของนัดนี้">
+      <div className="flex flex-col divide-y divide-zinc-100 sm:flex-row sm:divide-x sm:divide-y-0 dark:divide-zinc-800">
+        <Standout title={live ? "เล่นดีที่สุดตอนนี้" : "แมนออฟเดอะแมตช์"} p={best.p} team={best.team} tone="best" />
+        {worst && <Standout title={live ? "ฟอร์มแย่ที่สุดตอนนี้" : "เล่นแย่ที่สุด"} p={worst.p} team={worst.team} tone="worst" />}
+      </div>
+      <p className={`border-t border-zinc-100 px-4 py-2 text-[11px] dark:border-zinc-800 ${muted}`}>
+        คะแนนคำนวณโดยบอลเดลี่จากสถิติในเกม (ประตู แอสซิสต์ การยิง การเซฟ ใบเหลือง/แดง การเสียประตู) ไม่ใช่คะแนนทางการ
+      </p>
+    </section>
+  );
+}
+
 // ---------- line-ups ----------
 
 function PitchPlayer({ p, side }: { p: LineupPlayer; side: TeamSide }) {
@@ -343,13 +432,18 @@ function PitchPlayer({ p, side }: { p: LineupPlayer; side: TeamSide }) {
           {p.number}
         </span>
         {(p.yellow > 0 || p.red > 0) && (
-          <span className="absolute -right-1 -top-1">
+          <span className="absolute -bottom-1 -left-1.5">
             <Card red={p.red > 0} />
           </span>
         )}
         {p.outAt !== undefined && (
           <span className="absolute -left-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] shadow">
             <Arrow />
+          </span>
+        )}
+        {p.rating !== null && (
+          <span className={`absolute -right-3 -top-2 rounded px-1 text-[10px] font-bold leading-4 tabular-nums shadow ${ratingCls(p.rating)}`}>
+            {p.rating.toFixed(1)}
           </span>
         )}
         {p.goals > 0 && (
@@ -419,6 +513,7 @@ function Bench({ lineup, team }: { lineup: Lineup; team: MatchTeam }) {
             </span>
             {p.goals > 0 && <Ball />}
             {(p.yellow > 0 || p.red > 0) && <Card red={p.red > 0} />}
+            {p.rating !== null && <RatingChip r={p.rating} />}
           </li>
         ))}
       </ul>
@@ -458,6 +553,7 @@ function Lineups({ lineups, home, away }: { lineups: NonNullable<MatchDetail["es
         <li className="flex items-center gap-1.5"><Card red /> ใบแดง</li>
         <li className="flex items-center gap-1.5"><Arrow up /> เปลี่ยนตัวเข้า</li>
         <li className="flex items-center gap-1.5"><Arrow /> เปลี่ยนตัวออก</li>
+        <li className="flex items-center gap-1.5"><span className="rounded bg-emerald-600 px-1 text-[10px] font-bold text-white">7.2</span> คะแนนจากสถิติในเกม</li>
       </ul>
     </div>
   );
@@ -502,6 +598,7 @@ export default function MatchView({ data }: { data: MatchDetail }) {
 
       <main className="mx-auto max-w-3xl px-4 py-6">
         <Scoreboard data={data} />
+        {espn && espn.state !== "pre" && <Standouts espn={espn} home={m.home} away={m.away} />}
 
         {espn ? (
           <section className="mt-4 rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">

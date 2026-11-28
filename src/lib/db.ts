@@ -145,3 +145,20 @@ export async function writeCache(key: string, data: unknown): Promise<void> {
     // A failed write only means the next request fetches again.
   }
 }
+
+/** When each of these cache keys was last fetched (missing keys are left out). */
+export async function cacheTimes(keys: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!sql || keys.length === 0) return out;
+  try {
+    await ensureCacheTable();
+    const rows = (await sql.query(`SELECT key, fetched_at FROM api_cache WHERE key = ANY($1::text[])`, [keys])) as {
+      key: string;
+      fetched_at: string;
+    }[];
+    for (const r of rows) out.set(r.key, new Date(r.fetched_at).getTime());
+  } catch {
+    // No ages means everything looks missing; the warm-up just works through the list.
+  }
+  return out;
+}

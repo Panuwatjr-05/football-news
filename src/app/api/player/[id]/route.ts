@@ -20,6 +20,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/player/[id]">) 
       league: league.find((s) => s.player.id === player.fdId) ?? null,
       ucl: ucl.find((s) => s.player.id === player.fdId) ?? null,
       leagueScorers: league.length,
+      leagueTop: league.slice(0, 10),
     };
     return Response.json(body);
   } catch (e) {

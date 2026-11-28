@@ -163,14 +163,38 @@ function shapeLineup(formation: string | undefined, starters: LineupPlayer[]): L
 
 type EspnRoster = NonNullable<EspnSummary["rosters"]>[number];
 
-function lineupOf(r: EspnRoster | undefined, subs: MatchEvent[]) {
+const isDefender = (pos: string) => /^(CD|CB|LB|RB|LWB|RWB|D|SW)/.test(pos);
+
+/**
+ * A rough 1–10 match score from the per-player stats ESPN publishes (it has no
+ * ratings of its own). Starts at 6.0; goals, assists, shots on target and saves
+ * raise it; cards, own goals, fouls and goals conceded lower it; the result counts a little.
+ */
+function rate(p: Omit<LineupPlayer, "rating">, played: boolean, result: number): number | null {
+  if (!played) return null;
+  let r = 6 + 0.3 * result;
+  r += 1.2 * p.goals + 0.8 * p.assists - 1.2 * p.ownGoals;
+  r += 0.25 * p.shotsOnTarget + 0.05 * (p.shots - p.shotsOnTarget);
+  r += 0.1 * p.fouled - 0.1 * p.fouls - 0.4 * p.yellow - 1.5 * p.red;
+  const fullGame = p.starter && !p.outAt && !p.red;
+  if (p.pos === "G") {
+    r += 0.35 * p.saves - 0.35 * p.conceded + (fullGame && p.conceded === 0 ? 0.6 : 0);
+  } else if (isDefender(p.pos)) {
+    r += -0.25 * p.conceded + (fullGame && p.conceded === 0 ? 0.5 : 0);
+  } else {
+    r -= 0.1 * p.conceded;
+  }
+  return Math.round(Math.min(10, Math.max(3, r)) * 10) / 10;
+}
+
+function lineupOf(r: EspnRoster | undefined, subs: MatchEvent[], result: number) {
   if (!r?.roster?.length) return null;
   const players: LineupPlayer[] = r.roster.map((p) => {
     const stat = (n: string) => p.stats?.find((s) => s.name === n)?.value ?? 0;
     const name = p.athlete.displayName;
     const subIn = subs.find((s) => s.player === name);
     const subOut = subs.find((s) => s.other === name);
-    return {
+    const base = {
       name,
       short: p.athlete.shortName ?? name,
       number: p.jersey ?? "",
@@ -181,9 +205,16 @@ function lineupOf(r: EspnRoster | undefined, subs: MatchEvent[]) {
       yellow: stat("yellowCards"),
       red: stat("redCards"),
       ownGoals: stat("ownGoals"),
+      shots: stat("totalShots"),
+      shotsOnTarget: stat("shotsOnTarget"),
+      saves: stat("saves"),
+      conceded: stat("goalsConceded"),
+      fouls: stat("foulsCommitted"),
+      fouled: stat("foulsSuffered"),
       inAt: p.subbedIn ? (subIn?.minute ?? "") : undefined,
       outAt: p.subbedOut ? (subOut?.minute ?? "") : undefined,
     };
+    return { ...base, rating: rate(base, p.starter || !!p.subbedIn || stat("appearances") > 0, result) };
   });
   const starters = players.filter((p) => p.starter);
   return {
@@ -229,6 +260,8 @@ export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
   const events = (s.keyEvents ?? []).map((e) => eventOf(e, homeName)).filter((e): e is MatchEvent => e !== null);
   const subs = events.filter((e) => e.kind === "sub");
   const roster = (side: TeamSide) => s.rosters?.find((r) => r.homeAway === side);
+  const score = (side: TeamSide) => Number(comp?.competitors?.find((c) => c.homeAway === side)?.score ?? 0);
+  const result = (side: TeamSide) => Math.sign(score(side) - score(side === "home" ? "away" : "home"));
 
   return {
     id,
@@ -236,7 +269,7 @@ export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
     clock: comp?.status?.type?.shortDetail ?? comp?.status?.displayClock ?? "",
     events,
     stats: homeBox && awayBox ? { home: statsOf(homeBox.statistics), away: statsOf(awayBox.statistics) } : null,
-    lineups: { home: lineupOf(roster("home"), subs), away: lineupOf(roster("away"), subs) },
+    lineups: { home: lineupOf(roster("home"), subs, result("home")), away: lineupOf(roster("away"), subs, result("away")) },
     colors: teamColors(comp),
     venue: [s.gameInfo?.venue?.fullName, s.gameInfo?.venue?.address?.city].filter(Boolean).join(", ") || null,
     attendance: s.gameInfo?.attendance ?? null,
