@@ -49,6 +49,8 @@ export interface Match {
   away: MatchTeam;
   homeScore: number | null;
   awayScore: number | null;
+  /** League round number; null for cup knockout ties. */
+  matchday: number | null;
 }
 
 export interface StandingRow {
@@ -58,6 +60,8 @@ export interface StandingRow {
   won: number;
   draw: number;
   lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
   goalDifference: number;
   points: number;
 }

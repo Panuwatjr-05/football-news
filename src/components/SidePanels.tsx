@@ -7,6 +7,7 @@ import { useMatches, useNow } from "@/lib/stores";
 import { TEAM_BY_FD_ID } from "@/lib/teams";
 import type { ApiError, League, Match, MatchTeam, StandingRow } from "@/lib/types";
 import { LeagueChip } from "./ArticleCard";
+import StandingsTable, { ZoneLegend } from "./StandingsTable";
 
 /** Team name that links to its team page when it's one of our 40 teams. */
 export function TeamName({ t, className = "" }: { t: MatchTeam; className?: string }) {
@@ -195,37 +196,15 @@ export function StandingsPanel() {
           />
         )
       ) : (
-        <table className="w-full text-sm">
-          <thead className="text-xs text-zinc-500 dark:text-zinc-400">
-            <tr>
-              <th className="w-6 py-1 text-left">#</th>
-              <th className="py-1 text-left">ทีม</th>
-              <th className="w-8 py-1 text-right">แข่ง</th>
-              <th className="w-9 py-1 text-right">+/-</th>
-              <th className="w-9 py-1 text-right">แต้ม</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.table.map((r) => {
-              const zone =
-                r.position <= 4 ? "border-l-blue-500" : r.position >= d.table.length - 2 ? "border-l-red-500" : "border-l-transparent";
-              return (
-                <tr key={r.position} className="border-t border-zinc-100 dark:border-zinc-800">
-                  <td className={`border-l-2 py-1.5 pl-1.5 tabular-nums text-zinc-500 dark:text-zinc-400 ${zone}`}>{r.position}</td>
-                  <td className="py-1.5">
-                    <div className="flex items-center gap-2">
-                      <Crest src={r.team.crest} />
-                      <TeamName t={r.team} />
-                    </div>
-                  </td>
-                  <td className="py-1.5 text-right tabular-nums text-zinc-500 dark:text-zinc-400">{r.played}</td>
-                  <td className="py-1.5 text-right tabular-nums text-zinc-500 dark:text-zinc-400">{r.goalDifference > 0 ? `+${r.goalDifference}` : r.goalDifference}</td>
-                  <td className="py-1.5 text-right font-semibold tabular-nums">{r.points}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <>
+          <StandingsTable rows={d.table} compact />
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <ZoneLegend />
+            <Link href={`/table?league=${league}`} className="ml-auto text-sm font-medium text-pitch-ink hover:underline">
+              ตารางเต็มและสถิติทุกทีม
+            </Link>
+          </div>
+        </>
       )}
     </div>
   );

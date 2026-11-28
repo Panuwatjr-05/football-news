@@ -40,6 +40,7 @@ interface FdMatch {
   id: number;
   utcDate: string;
   status: string;
+  matchday: number | null;
   competition: { code: string; name: string };
   homeTeam: FdTeam;
   awayTeam: FdTeam;
@@ -58,6 +59,7 @@ const toMatch = (m: FdMatch): Match => ({
   away: team(m.awayTeam),
   homeScore: m.score.fullTime.home,
   awayScore: m.score.fullTime.away,
+  matchday: m.matchday ?? null,
 });
 
 export async function getMatches(): Promise<Match[]> {
@@ -71,9 +73,27 @@ export async function getMatches(): Promise<Match[]> {
     .sort((a, b) => a.utcDate.localeCompare(b.utcDate));
 }
 
-/** All of a team's matches (any competition) from 60 days ago to 60 days ahead. */
+/** Year the current European season started in (seasons run August–May). */
+function seasonYear(): number {
+  const [y, m] = bkkDate(0).split("-").map(Number);
+  return m >= 7 ? y : y - 1;
+}
+
+/**
+ * Every match of a team's current season, in every competition the API covers
+ * (league plus Champions League). Before a new season's fixtures are published
+ * it falls back to the season that just ended.
+ */
 export async function getTeamMatches(fdId: number): Promise<Match[]> {
-  const path = `/teams/${fdId}/matches?dateFrom=${bkkDate(-60)}&dateTo=${bkkDate(60)}`;
+  const year = seasonYear();
+  const matches = await teamSeason(fdId, year);
+  return (matches.length > 0 ? matches : await teamSeason(fdId, year - 1))
+    .map(toMatch)
+    .sort((a, b) => a.utcDate.localeCompare(b.utcDate));
+}
+
+async function teamSeason(fdId: number, year: number): Promise<FdMatch[]> {
+  const path = `/teams/${fdId}/matches?season=${year}`;
   // Refresh every minute around a match (from 30 min before kick-off until 3 h after,
   // which covers extra time and penalties in cup ties). Otherwise every 10 minutes.
   const hit = cache.get(path)?.data as { matches: FdMatch[] } | undefined;
@@ -83,7 +103,7 @@ export async function getTeamMatches(fdId: number): Promise<Match[]> {
     return now > t - 30 * 60_000 && now < t + 3 * 3_600_000;
   });
   const data = await fd<{ matches: FdMatch[] }>(path, busy ? 60_000 : 10 * 60_000);
-  return data.matches.map(toMatch).sort((a, b) => a.utcDate.localeCompare(b.utcDate));
+  return data.matches;
 }
 
 interface FdStandings {
@@ -96,6 +116,8 @@ interface FdStandings {
       won: number;
       draw: number;
       lost: number;
+      goalsFor: number;
+      goalsAgainst: number;
       goalDifference: number;
       points: number;
     }[];
@@ -112,6 +134,8 @@ export async function getStandings(league: League): Promise<StandingRow[]> {
     won: r.won,
     draw: r.draw,
     lost: r.lost,
+    goalsFor: r.goalsFor,
+    goalsAgainst: r.goalsAgainst,
     goalDifference: r.goalDifference,
     points: r.points,
   }));
