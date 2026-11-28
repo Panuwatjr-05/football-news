@@ -101,3 +101,47 @@ export async function syncArticles(fresh: StoredArticle[], maxAgeDays: number): 
     publishedAt: new Date(r.published_at as string).toISOString(),
   }));
 }
+
+// ---------- shared API cache ----------
+// Every Vercel instance has its own memory, so without this each one calls
+// football-data.org on its own and the 10-requests-a-minute limit runs out.
+
+let cacheTable: Promise<unknown> | null = null;
+function ensureCacheTable() {
+  cacheTable ??= sql!`
+    CREATE TABLE IF NOT EXISTS api_cache (
+      key        text PRIMARY KEY,
+      data       jsonb NOT NULL,
+      fetched_at timestamptz NOT NULL DEFAULT now()
+    )`.catch((e) => {
+    cacheTable = null;
+    throw e;
+  });
+  return cacheTable;
+}
+
+/** A cached response and when it was fetched, or null. Never throws: the cache is optional. */
+export async function readCache<T>(key: string): Promise<{ data: T; ts: number } | null> {
+  if (!sql) return null;
+  try {
+    await ensureCacheTable();
+    const rows = (await sql.query(`SELECT data, fetched_at FROM api_cache WHERE key = $1`, [key])) as { data: T; fetched_at: string }[];
+    return rows[0] ? { data: rows[0].data, ts: new Date(rows[0].fetched_at).getTime() } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeCache(key: string, data: unknown): Promise<void> {
+  if (!sql) return;
+  try {
+    await ensureCacheTable();
+    await sql.query(
+      `INSERT INTO api_cache (key, data, fetched_at) VALUES ($1, $2::jsonb, now())
+       ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, fetched_at = now()`,
+      [key, JSON.stringify(data)],
+    );
+  } catch {
+    // A failed write only means the next request fetches again.
+  }
+}

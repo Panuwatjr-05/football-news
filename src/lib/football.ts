@@ -1,4 +1,5 @@
 import "server-only";
+import { readCache, writeCache } from "./db";
 import type { League, Match, PersonInfo, ScorerRow, StandingRow } from "./types";
 
 // Free tier of https://www.football-data.org — 10 requests/minute.
@@ -10,23 +11,49 @@ const LEAGUE_BY_CODE: Record<string, League> = { PL: "epl", PD: "laliga" };
 export class NoKeyError extends Error {}
 
 const cache = new Map<string, { data: unknown; ts: number }>();
+const inflight = new Map<string, Promise<unknown>>();
 
+/**
+ * GET from football-data.org with three layers: this instance's memory, the shared
+ * Postgres cache (so all Vercel instances share one quota), then the API itself.
+ * When the API refuses (e.g. 429 rate limit), the newest copy we have is served instead.
+ */
 async function fd<T>(path: string, ttlMs: number): Promise<T> {
   const key = process.env.FOOTBALL_DATA_API_KEY;
   if (!key) throw new NoKeyError("FOOTBALL_DATA_API_KEY is not set");
 
-  const hit = cache.get(path);
-  if (hit && Date.now() - hit.ts < ttlMs) return hit.data as T;
+  const mem = cache.get(path);
+  if (mem && Date.now() - mem.ts < ttlMs) return mem.data as T;
 
-  const res = await fetch(BASE + path, { headers: { "X-Auth-Token": key }, cache: "no-store" });
-  if (!res.ok) {
-    // Serve stale data rather than failing if we have it (e.g. rate limited).
-    if (hit) return hit.data as T;
-    throw new Error(`football-data.org responded ${res.status}`);
-  }
-  const data = (await res.json()) as T;
-  cache.set(path, { data, ts: Date.now() });
-  return data;
+  const running = inflight.get(path);
+  if (running) return running as Promise<T>;
+
+  const job = (async () => {
+    const shared = await readCache<T>(`fd:${path}`);
+    if (shared && Date.now() - shared.ts < ttlMs) {
+      cache.set(path, shared);
+      return shared.data;
+    }
+    const stale = [mem, shared].filter(Boolean).sort((a, b) => b!.ts - a!.ts)[0] as { data: T; ts: number } | undefined;
+    let res: Response;
+    try {
+      res = await fetch(BASE + path, { headers: { "X-Auth-Token": key }, cache: "no-store", signal: AbortSignal.timeout(10_000) });
+    } catch (e) {
+      if (stale) return stale.data;
+      throw e;
+    }
+    if (!res.ok) {
+      if (stale) return stale.data;
+      throw new Error(`football-data.org responded ${res.status}`);
+    }
+    const data = (await res.json()) as T;
+    cache.set(path, { data, ts: Date.now() });
+    await writeCache(`fd:${path}`, data);
+    return data;
+  })().finally(() => inflight.delete(path));
+
+  inflight.set(path, job);
+  return job;
 }
 
 /** YYYY-MM-DD in Bangkok time, offset by `days`. */
@@ -75,7 +102,14 @@ export async function getMatches(): Promise<Match[]> {
 
 /** One match by its football-data.org id. Finished matches change rarely, so cache them longer. */
 export async function getMatch(id: number): Promise<Match> {
+  // Most matches people open are in the fixtures list we already have.
+  const listed = await getMatches()
+    .then((ms) => ms.find((m) => m.id === id))
+    .catch(() => undefined);
+  if (listed) return listed;
   const m = await fd<FdMatch>(`/matches/${id}`, 60_000);
+  // Finished matches don't change; keep them for a day.
+  if (m.status === "FINISHED") cache.set(`/matches/${id}`, { data: m, ts: Date.now() + 23 * 3_600_000 });
   return toMatch(m);
 }
 
