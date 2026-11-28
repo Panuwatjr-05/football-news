@@ -1,5 +1,5 @@
 import "server-only";
-import type { League, Match, StandingRow } from "./types";
+import type { League, Match, PersonInfo, ScorerRow, StandingRow } from "./types";
 
 // Free tier of https://www.football-data.org — 10 requests/minute.
 // PL = Premier League, PD = Primera División (La Liga).
@@ -139,4 +139,55 @@ export async function getStandings(league: League): Promise<StandingRow[]> {
     goalDifference: r.goalDifference,
     points: r.points,
   }));
+}
+
+interface FdScorers {
+  scorers: {
+    player: { id: number; name: string; nationality?: string };
+    team: FdTeam;
+    playedMatches: number | null;
+    goals: number | null;
+    assists: number | null;
+    penalties: number | null;
+  }[];
+}
+
+/**
+ * Season top scorers of a competition (PL, PD or CL), ranked by goals with ties
+ * sharing a rank. The free API leaves assists/penalties empty when there are none.
+ */
+export async function getScorers(code: "PL" | "PD" | "CL"): Promise<ScorerRow[]> {
+  const data = await fd<FdScorers>(`/competitions/${code}/scorers?limit=100`, 10 * 60_000);
+  let rank = 0;
+  let prev = -1;
+  return data.scorers.map((s, i) => {
+    const goals = s.goals ?? 0;
+    if (goals !== prev) {
+      rank = i + 1;
+      prev = goals;
+    }
+    return {
+      rank,
+      player: { id: s.player.id, name: s.player.name, nationality: s.player.nationality },
+      team: team(s.team),
+      played: s.playedMatches ?? 0,
+      goals,
+      assists: s.assists ?? 0,
+      penalties: s.penalties ?? 0,
+    };
+  });
+}
+
+interface FdPerson {
+  id: number;
+  name: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  shirtNumber?: number | null;
+}
+
+/** Profile of a player; it rarely changes, so it is kept for a day. */
+export async function getPerson(fdId: number): Promise<PersonInfo> {
+  const p = await fd<FdPerson>(`/persons/${fdId}`, 24 * 3_600_000);
+  return { id: p.id, name: p.name, dateOfBirth: p.dateOfBirth, nationality: p.nationality, shirtNumber: p.shirtNumber ?? null };
 }

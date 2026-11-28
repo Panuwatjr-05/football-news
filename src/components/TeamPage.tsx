@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { bkkDay, bkkTime, dayLabel } from "@/lib/format";
 import { competitionTh, recordOf, RESULT_STYLE, RESULT_TH, resultFor, scoreFor, seasonLabel, type Result } from "@/lib/season";
+import { PLAYERS } from "@/lib/players";
 import { isLive, isUpcoming, useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
 import type { ApiError, Article, Match, NewsResponse, StandingRow } from "@/lib/types";
@@ -136,6 +137,7 @@ export default function TeamPage({ id }: { id: string }) {
   );
   const stats = mine ?? { ...leagueRec, points: leagueRec.won * 3 + leagueRec.draw, position: 0 };
   const season = seasonLabel(list);
+  const stars = PLAYERS.filter((p) => p.team === id);
 
   const tabs: { id: Tab; label: string; count: number | null }[] = [
     { id: "results", label: "ผลการแข่งขัน", count: matches ? results.length : null },
@@ -213,6 +215,23 @@ export default function TeamPage({ id }: { id: string }) {
                   value={stats.goalsFor - stats.goalsAgainst > 0 ? `+${stats.goalsFor - stats.goalsAgainst}` : stats.goalsFor - stats.goalsAgainst}
                 />
               </dl>
+            </div>
+          )}
+
+          {stars.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+              <span className="text-sm text-zinc-600 dark:text-zinc-300">นักเตะดัง</span>
+              {stars.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/player/${p.id}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                  lang="en"
+                >
+                  <Icon name="user" className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+                  {p.name}
+                </Link>
+              ))}
             </div>
           )}
         </section>

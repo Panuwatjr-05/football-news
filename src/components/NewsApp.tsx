@@ -5,6 +5,7 @@ import { timeAgo } from "@/lib/format";
 import { isLive, useMatches, useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID, TEAMS } from "@/lib/teams";
 import type { Article, League, NewsResponse, SourceStatus } from "@/lib/types";
+import Link from "next/link";
 import ArticleCard from "./ArticleCard";
 import { Icon, type IconName } from "./Icon";
 import Wordmark from "./Wordmark";
@@ -285,7 +286,14 @@ export default function NewsApp() {
               <Wordmark className="text-[24px]" />
               <span className="sr-only"> บอลเดลี่</span>
             </h1>
-            <p className="hidden whitespace-nowrap text-xs text-zinc-400 lg:block">EPL & LaLiga · อัปเดตอัตโนมัติ</p>
+            <nav className="hidden items-center gap-1 self-center lg:flex" aria-label="หน้าอื่น">
+              <Link href="/table" className="rounded-full px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-white/10 hover:text-white">
+                ตารางคะแนน
+              </Link>
+              <Link href="/players" className="rounded-full px-3 py-1.5 text-sm font-medium text-zinc-300 hover:bg-white/10 hover:text-white">
+                นักเตะ
+              </Link>
+            </nav>
           </div>
           <div className={`relative ml-auto w-full min-w-0 sm:block sm:max-w-xs ${searchOpen || q ? "block" : "hidden"}`}>
             <input
@@ -583,7 +591,7 @@ export default function NewsApp() {
       </main>
 
       {/* ---------- mobile bottom nav ---------- */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-zinc-200 bg-white/95 backdrop-blur lg:hidden dark:border-zinc-800 dark:bg-zinc-950/95">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-zinc-200 bg-white/95 backdrop-blur lg:hidden dark:border-zinc-800 dark:bg-zinc-950/95">
         {([
           ["news", "news", "ข่าว"],
           ["matches", "clock", "ผลบอล"],
@@ -602,6 +610,10 @@ export default function NewsApp() {
             )}
           </button>
         ))}
+        <Link href="/players" className="flex flex-col items-center py-2 text-xs text-zinc-500 dark:text-zinc-400">
+          <Icon name="user" className="mb-0.5 h-5 w-5" />
+          นักเตะ
+        </Link>
       </nav>
 
       {showFav && <FavoritesDialog favorites={favorites} setFavorites={setFavorites} onClose={() => setShowFav(false)} />}

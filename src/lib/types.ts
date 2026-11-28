@@ -67,3 +67,31 @@ export interface StandingRow {
 }
 
 export type ApiError = { error: "no_key" | "upstream"; message?: string };
+
+/** A player's line in a competition's top-scorer list. */
+export interface ScorerRow {
+  rank: number;
+  player: { id: number; name: string; nationality?: string };
+  team: MatchTeam;
+  played: number;
+  goals: number;
+  assists: number;
+  penalties: number;
+}
+
+export interface PersonInfo {
+  id: number;
+  name: string;
+  dateOfBirth?: string;
+  nationality?: string;
+  shirtNumber?: number | null;
+}
+
+export interface PlayerStats {
+  person: PersonInfo | null;
+  /** null when the player has not scored in that competition this season. */
+  league: ScorerRow | null;
+  ucl: ScorerRow | null;
+  /** How many players are in the league scorer list we ranked against. */
+  leagueScorers: number;
+}

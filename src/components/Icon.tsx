@@ -18,6 +18,7 @@ const PATHS = {
   transfer: <path d="M16 3l4 4-4 4M20 7H8a4 4 0 0 0-4 4M8 21l-4-4 4-4M4 17h12a4 4 0 0 0 4-4" />,
   bookmark: <path d="M18 20.5 12 17l-6 3.5V5a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 5z" />,
   check: <path d="M20 6 9 17l-5-5" />,
+  user: <><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></>,
   alert: <><path d="M10.3 4 2.3 18a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0z" /><path d="M12 9.5v4M12 17h.01" /></>,
   ball: (
     <>
