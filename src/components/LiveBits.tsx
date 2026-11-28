@@ -1,9 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { bkkDay, bkkTime, dayLabel } from "@/lib/format";
-import { isLive, isUpcoming, useMatches, useNow } from "@/lib/stores";
-import { TEAM_BY_ID } from "@/lib/teams";
+import { isLive, useMatches } from "@/lib/stores";
 import type { Match } from "@/lib/types";
 import { Crest } from "./SidePanels";
 
@@ -42,78 +39,6 @@ export function LiveTicker() {
             {m.status === "PAUSED" && <span className="text-xs opacity-80">พักครึ่ง</span>}
           </span>
         ))}
-      </div>
-    </div>
-  );
-}
-
-/** Countdown cards for the next match of each favorite team. */
-export function FavNextMatches({ favorites }: { favorites: string[] }) {
-  const data = useMatches();
-  const now = useNow();
-  if (favorites.length === 0 || !data || "error" in data) return null;
-
-  const seen = new Set<number>();
-  const rows = favorites
-    .map((id) => TEAM_BY_ID[id])
-    .filter(Boolean)
-    .map((t) => ({
-      t,
-      m: data.matches.find((m) => (isLive(m) || isUpcoming(m)) && (m.home.id === t.fdId || m.away.id === t.fdId)),
-    }))
-    .filter((r): r is { t: (typeof r)["t"]; m: Match } => !!r.m && !seen.has(r.m.id) && !!seen.add(r.m.id));
-  if (rows.length === 0) return null;
-
-  return (
-    <div className="mb-4">
-      <h2 className="mb-2 text-sm font-semibold text-zinc-600 dark:text-zinc-400">⏱️ แมตช์ถัดไปของทีมโปรด</h2>
-      <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
-        {rows.map(({ t, m }) => {
-          const live = isLive(m);
-          return (
-            <Link
-              key={m.id}
-              href={`/team/${t.id}`}
-              className={`w-60 shrink-0 rounded-xl border p-3 transition hover:shadow-md ${
-                live
-                  ? "border-red-300 bg-red-50 dark:border-red-900 dark:bg-red-950/30"
-                  : "border-amber-300 bg-white dark:border-amber-500/50 dark:bg-zinc-900"
-              }`}
-            >
-              <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-semibold text-amber-700 dark:text-amber-300">⭐ {t.name}</span>
-                {live ? (
-                  <span className="flex items-center gap-1 font-bold text-red-600">
-                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-red-600" />
-                    LIVE
-                  </span>
-                ) : (
-                  <span className="text-zinc-500">
-                    {dayLabel(bkkDay(m.utcDate))} {bkkTime(m.utcDate)}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-                  <Crest src={m.home.crest} />
-                  <span className="w-full truncate">{m.home.name}</span>
-                </div>
-                <div className={`shrink-0 text-center font-bold tabular-nums ${live ? "text-lg text-red-600" : "text-zinc-400"}`}>
-                  {live ? score(m) : "vs"}
-                </div>
-                <div className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center">
-                  <Crest src={m.away.crest} />
-                  <span className="w-full truncate">{m.away.name}</span>
-                </div>
-              </div>
-              {!live && (
-                <p className="mt-2 text-center text-xs font-semibold text-pitch">
-                  {countdown(new Date(m.utcDate).getTime() - now)}
-                </p>
-              )}
-            </Link>
-          );
-        })}
       </div>
     </div>
   );

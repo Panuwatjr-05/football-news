@@ -1,9 +1,15 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Thai stacks tone marks above and vowels below the line, so Thai text needs more leading than Latin. */
+@custom-variant th (&:lang(th));
 
 @theme inline {
-  --font-sans: var(--font-thai), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), var(--font-thai), ui-sans-serif, system-ui, sans-serif;
+  /* UI text is mostly Thai: loosen the default leading of the small sizes. */
+  --text-xs--line-height: 1.6;
+  --text-sm--line-height: 1.6;
+  --text-base--line-height: 1.65;
   --color-epl: #3d195b;
   --color-epl-soft: #ede4f5;
   --color-liga: #e0301e;

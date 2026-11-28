@@ -6,7 +6,8 @@ import { isLive, useMatches, useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID, TEAMS } from "@/lib/teams";
 import type { Article, League, NewsResponse, SourceStatus } from "@/lib/types";
 import ArticleCard from "./ArticleCard";
-import { FavNextMatches, LiveTicker } from "./LiveBits";
+import { LiveTicker } from "./LiveBits";
+import MyTeam, { ResultsStrip } from "./MyTeam";
 import { MatchesPanel, StandingsPanel } from "./SidePanels";
 
 type Tab = "all" | League | "transfer" | "fav" | "saved";
@@ -227,7 +228,7 @@ export default function NewsApp() {
           <div className="flex items-center gap-2">
             <span className="text-2xl">⚽</span>
             <div className="leading-tight">
-              <h1 className="whitespace-nowrap text-lg font-bold">บอลเดลี่</h1>
+              <h1 className="whitespace-nowrap text-lg font-bold leading-tight sm:text-[22px]">บอลเดลี่</h1>
               <p className="hidden text-xs text-zinc-500 sm:block">EPL & LaLiga · อัปเดตอัตโนมัติ</p>
             </div>
           </div>
@@ -265,7 +266,12 @@ export default function NewsApp() {
       <main className="mx-auto grid max-w-6xl gap-6 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ---------- news column ---------- */}
         <section className={`min-w-0 ${mobileView === "news" ? "" : "hidden lg:block"}`}>
-          {(tab === "all" || tab === "fav") && <FavNextMatches favorites={favorites} />}
+          {(tab === "all" || tab === "fav") && !q && (
+            <>
+              <MyTeam favorites={favorites} items={items} onOpen={markRead} onPickTeam={() => setShowFav(true)} />
+              <ResultsStrip exclude={favorites} onMore={() => pickMobile("matches")} />
+            </>
+          )}
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <div className="no-scrollbar flex min-w-0 max-w-full gap-1 overflow-x-auto">
@@ -428,7 +434,7 @@ export default function NewsApp() {
             <span className="text-lg">{icon}</span>
             {label}
             {id === "news" && newCount > 0 && (
-              <span className="absolute right-1/4 top-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">{newCount}</span>
+              <span className="absolute right-1/4 top-1 rounded-full bg-red-600 px-1.5 text-[11px] leading-4 text-white">{newCount}</span>
             )}
           </button>
         ))}

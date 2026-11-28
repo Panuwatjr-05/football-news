@@ -125,7 +125,7 @@ export default function TeamPage({ id }: { id: string }) {
               <div className="mt-1.5 flex items-center gap-1 text-xs text-zinc-500">
                 ฟอร์ม 5 นัด
                 {form.map((r, i) => (
-                  <span key={i} className={`flex h-5 w-5 items-center justify-center rounded text-[10px] font-bold ${RESULT_STYLE[r]}`}>
+                  <span key={i} className={`flex h-5 w-5 items-center justify-center rounded text-xs font-bold ${RESULT_STYLE[r]}`}>
                     {r}
                   </span>
                 ))}
