@@ -84,7 +84,7 @@ interface EspnRosterEntry {
 interface EspnSummary {
   header?: {
     competitions?: {
-      status?: { displayClock?: string; type?: { state?: string; detail?: string; shortDetail?: string } };
+      status?: { displayClock?: string; type?: { name?: string; state?: string; detail?: string; shortDetail?: string } };
       competitors?: { homeAway: string; score?: string; team: { color?: string; alternateColor?: string; logos?: { href: string }[] } }[];
     }[];
   };
@@ -248,7 +248,9 @@ export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
   if (!slug) return null;
   const id = await findEvent(m, slug);
   if (!id) return null;
-  const live = m.status === "IN_PLAY" || m.status === "PAUSED";
+  // football-data can lag, so also treat the window from kick-off to 2.5 h after as live.
+  const sinceKickoff = Date.now() - new Date(m.utcDate).getTime();
+  const live = m.status === "IN_PLAY" || m.status === "PAUSED" || (m.status !== "FINISHED" && sinceKickoff > 0 && sinceKickoff < 2.5 * 3_600_000);
   const finished = m.status === "FINISHED";
   const s = await get<EspnSummary>(`${BASE}/${slug}/summary?event=${id}`, live ? 30_000 : finished ? 30 * 60_000 : 5 * 60_000);
 
@@ -266,6 +268,8 @@ export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
   return {
     id,
     state: comp?.status?.type?.state ?? "pre",
+    halftime: comp?.status?.type?.name === "STATUS_HALFTIME",
+    score: comp?.status?.type?.state && comp.status.type.state !== "pre" && !/POSTPONED|CANCELED|ABANDONED|DELAYED/.test(comp.status.type.name ?? "") ? { home: score("home"), away: score("away") } : null,
     clock: comp?.status?.type?.shortDetail ?? comp?.status?.displayClock ?? "",
     events,
     stats: homeBox && awayBox ? { home: statsOf(homeBox.statistics), away: statsOf(awayBox.statistics) } : null,
@@ -275,4 +279,14 @@ export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
     attendance: s.gameInfo?.attendance ?? null,
     referee: s.gameInfo?.officials?.[0]?.displayName ?? null,
   };
+}
+
+/**
+ * The match with ESPN's score and status laid over football-data.org's. The free
+ * football-data feed can lag by an hour or more after full time; ESPN updates within seconds.
+ */
+export function withEspnScore(m: Match, espn: MatchDetail["espn"]): Match {
+  if (!espn?.score) return m;
+  const status = espn.state === "post" ? "FINISHED" : espn.halftime ? "PAUSED" : espn.state === "in" ? "IN_PLAY" : m.status;
+  return { ...m, status, homeScore: espn.score.home, awayScore: espn.score.away };
 }

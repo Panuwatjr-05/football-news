@@ -152,6 +152,9 @@ export interface MatchDetail {
     id: string;
     state: string;
     clock: string;
+    halftime: boolean;
+    /** Score from ESPN once the match has started; it updates faster than football-data.org. */
+    score: { home: number; away: number } | null;
     events: MatchEvent[];
     stats: { home: Record<string, number>; away: Record<string, number> } | null;
     lineups: { home: Lineup | null; away: Lineup | null };

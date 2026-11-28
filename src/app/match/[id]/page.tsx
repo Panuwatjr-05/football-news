@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import MatchView from "@/components/MatchView";
 import { Err, NoKey } from "@/components/SidePanels";
 import PageHeader from "@/components/PageHeader";
-import { getMatchDetail } from "@/lib/espn";
+import { getMatchDetail, withEspnScore } from "@/lib/espn";
 import { getMatch, NoKeyError } from "@/lib/football";
 import type { MatchDetail } from "@/lib/types";
 
@@ -15,7 +15,7 @@ async function load(id: number): Promise<MatchDetail | { error: string }> {
     const match = await getMatch(id);
     // Extra details are a bonus: the page still works with the score alone.
     const espn = await getMatchDetail(match).catch(() => null);
-    return { match, espn };
+    return { match: withEspnScore(match, espn), espn };
   } catch (e) {
     if (e instanceof NoKeyError) return { error: "no_key" };
     return { error: (e as Error).message };
@@ -26,7 +26,8 @@ export async function generateMetadata({ params }: PageProps<"/match/[id]">): Pr
   const id = Number((await params).id);
   if (!Number.isInteger(id)) return { title: "แมตช์ · บอลเดลี่" };
   try {
-    const m = await getMatch(id);
+    const fd = await getMatch(id);
+    const m = withEspnScore(fd, await getMatchDetail(fd).catch(() => null));
     const score = m.homeScore !== null ? ` ${m.homeScore}–${m.awayScore} ` : " vs ";
     return { title: `${m.home.name}${score}${m.away.name} · บอลเดลี่` };
   } catch {
