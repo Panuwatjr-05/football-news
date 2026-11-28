@@ -95,3 +95,57 @@ export interface PlayerStats {
   /** How many players are in the league scorer list we ranked against. */
   leagueScorers: number;
 }
+
+export type TeamSide = "home" | "away";
+
+/** Something that happened in a match: goals, cards, substitutions. */
+export interface MatchEvent {
+  kind: "goal" | "penalty" | "own-goal" | "yellow" | "red" | "sub";
+  /** e.g. "19'" or "90'+1'". */
+  minute: string;
+  side: TeamSide;
+  /** Scorer, booked player, or the player coming on. */
+  player: string;
+  /** Assist for a goal, or the player going off for a substitution. */
+  other?: string;
+}
+
+export interface LineupPlayer {
+  name: string;
+  short: string;
+  number: string;
+  /** ESPN position code, e.g. G, RB, CD-L, AM, F, SUB. */
+  pos: string;
+  starter: boolean;
+  goals: number;
+  assists: number;
+  yellow: number;
+  red: number;
+  ownGoals: number;
+  /** Minute the player came on / went off, when substituted. */
+  inAt?: string;
+  outAt?: string;
+}
+
+export interface Lineup {
+  formation: string | null;
+  /** Goalkeeper first, then each line back to front, ordered from the team's right to left. */
+  lines: LineupPlayer[][];
+  bench: LineupPlayer[];
+}
+
+export interface MatchDetail {
+  match: Match;
+  /** Details from ESPN; null when the match couldn't be found there. */
+  espn: {
+    id: string;
+    state: string;
+    clock: string;
+    events: MatchEvent[];
+    stats: { home: Record<string, number>; away: Record<string, number> } | null;
+    lineups: { home: Lineup | null; away: Lineup | null };
+    venue: string | null;
+    attendance: number | null;
+    referee: string | null;
+  } | null;
+}

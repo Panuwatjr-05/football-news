@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { isLive, useMatches } from "@/lib/stores";
 import type { Match } from "@/lib/types";
 import { Crest } from "./SidePanels";
@@ -30,14 +31,14 @@ export function LiveTicker() {
           LIVE
         </span>
         {live.map((m) => (
-          <span key={m.id} className="flex shrink-0 items-center gap-1.5 rounded-full bg-black/20 px-3 py-0.5">
+          <Link key={m.id} href={`/match/${m.id}`} className="flex shrink-0 items-center gap-1.5 rounded-full bg-black/20 px-3 py-0.5 hover:bg-black/30">
             <Crest src={m.home.crest} />
             {m.home.name}
             <b className="px-1 tabular-nums">{score(m)}</b>
             {m.away.name}
             <Crest src={m.away.crest} />
             {m.status === "PAUSED" && <span className="text-xs opacity-80">พักครึ่ง</span>}
-          </span>
+          </Link>
         ))}
       </div>
     </div>

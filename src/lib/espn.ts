@@ -1,0 +1,225 @@
+import "server-only";
+import type { Match, MatchDetail, MatchEvent, LineupPlayer, TeamSide } from "./types";
+
+// ESPN's public site API (no key) has what football-data.org's free tier lacks:
+// goals, cards, substitutions, team stats and line-ups. We find the ESPN event
+// for one of our matches by kickoff time and team names.
+const BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+const SLUG: Record<string, string> = {
+  "Premier League": "eng.1",
+  "Primera Division": "esp.1",
+  "UEFA Champions League": "uefa.champions",
+};
+
+const cache = new Map<string, { data: unknown; ts: number }>();
+async function get<T>(url: string, ttlMs: number): Promise<T> {
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.ts < ttlMs) return hit.data as T;
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) {
+    if (hit) return hit.data as T;
+    throw new Error(`ESPN responded ${res.status}`);
+  }
+  const data = (await res.json()) as T;
+  cache.set(url, { data, ts: Date.now() });
+  return data;
+}
+
+// ---------- finding the event ----------
+
+interface EspnEvent {
+  id: string;
+  date: string;
+  competitions: { competitors: { homeAway: "home" | "away"; team: { displayName: string; shortDisplayName?: string } }[] }[];
+}
+
+const STOP = new Set(["fc", "cf", "afc", "sc", "club", "de", "del", "la", "the", "and", "ud", "cd", "rc", "rcd", "sd", "ca", "real"]);
+const tokens = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 2 && !STOP.has(t));
+/** "Man United" ~ "Manchester United", "Wolves" ~ "Wolverhampton Wanderers". */
+const similar = (a: string, b: string) =>
+  tokens(a).some((x) => tokens(b).some((y) => x === y || x.startsWith(y) || y.startsWith(x) || x.slice(0, 4) === y.slice(0, 4)));
+
+const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+
+async function findEvent(m: Match, slug: string): Promise<string | null> {
+  const kickoff = new Date(m.utcDate).getTime();
+  // ESPN groups days by US time, so look at the UTC day and the one before.
+  const days = [ymd(new Date(kickoff)), ymd(new Date(kickoff - 86_400_000))];
+  const lists = await Promise.all(
+    days.map((d) => get<{ events?: EspnEvent[] }>(`${BASE}/${slug}/scoreboard?dates=${d}`, 5 * 60_000).catch(() => ({ events: [] }))),
+  );
+  const sameTime = lists
+    .flatMap((l) => l.events ?? [])
+    .filter((e) => Math.abs(new Date(e.date).getTime() - kickoff) < 3 * 3_600_000);
+  const score = (e: EspnEvent) => {
+    const c = e.competitions[0].competitors;
+    const home = c.find((t) => t.homeAway === "home")?.team.displayName ?? "";
+    const away = c.find((t) => t.homeAway === "away")?.team.displayName ?? "";
+    return Number(similar(m.home.name, home)) + Number(similar(m.away.name, away));
+  };
+  const best = sameTime.map((e) => ({ e, s: score(e) })).sort((a, b) => b.s - a.s)[0];
+  return best && best.s > 0 ? best.e.id : null;
+}
+
+// ---------- the match summary ----------
+
+interface EspnStat { name: string; displayValue: string }
+interface EspnAthlete { displayName: string; shortName?: string }
+interface EspnRosterEntry {
+  starter: boolean;
+  jersey?: string;
+  athlete: EspnAthlete;
+  position?: { abbreviation?: string };
+  subbedIn?: boolean;
+  subbedOut?: boolean;
+  formationPlace?: string;
+  stats?: { name: string; value: number }[];
+}
+interface EspnSummary {
+  header?: {
+    competitions?: {
+      status?: { displayClock?: string; type?: { state?: string; detail?: string; shortDetail?: string } };
+      competitors?: { homeAway: string; score?: string; team: { logos?: { href: string }[] } }[];
+    }[];
+  };
+  boxscore?: { teams?: { homeAway?: string; team: { displayName: string }; statistics: EspnStat[] }[] };
+  rosters?: { homeAway: string; formation?: string; roster?: EspnRosterEntry[] }[];
+  keyEvents?: {
+    type?: { type?: string; text?: string };
+    text?: string;
+    clock?: { displayValue?: string; value?: number };
+    team?: { displayName?: string };
+    participants?: { athlete?: EspnAthlete }[];
+  }[];
+  gameInfo?: { venue?: { fullName?: string; address?: { city?: string } }; attendance?: number; officials?: { displayName?: string }[] };
+}
+
+// Team stats we pass on (labels live in MatchView).
+const STATS = [
+  "possessionPct", "totalShots", "shotsOnTarget", "blockedShots", "wonCorners", "totalPasses", "passAccuracy",
+  "totalCrosses", "totalTackles", "interceptions", "saves", "foulsCommitted", "offsides", "yellowCards", "redCards",
+];
+
+function statsOf(list: EspnStat[]): Record<string, number> {
+  const raw = Object.fromEntries(list.map((s) => [s.name, Number(s.displayValue)]));
+  const out: Record<string, number> = {};
+  for (const k of STATS) {
+    if (k === "passAccuracy") {
+      if (raw.totalPasses > 0) out[k] = Math.round((raw.accuratePasses / raw.totalPasses) * 100);
+    } else if (Number.isFinite(raw[k])) {
+      out[k] = k === "possessionPct" ? Math.round(raw[k]) : raw[k];
+    }
+  }
+  return out;
+}
+
+function eventOf(e: NonNullable<EspnSummary["keyEvents"]>[number], homeName: string): MatchEvent | null {
+  const t = (e.type?.type ?? "").toLowerCase();
+  const text = (e.type?.text ?? "").toLowerCase();
+  const side: TeamSide = e.team?.displayName === homeName ? "home" : "away";
+  const minute = e.clock?.displayValue ?? "";
+  const names = (e.participants ?? []).map((p) => p.athlete?.displayName ?? "");
+  if (t.includes("goal") || text.includes("goal") || (text.includes("penalty") && text.includes("scored"))) {
+    if (text.includes("missed") || text.includes("saved")) return null;
+    const kind = text.includes("own") ? "own-goal" : text.includes("penalty") ? "penalty" : "goal";
+    // Own goals are credited to the team that benefits.
+    return { kind, minute, side, player: names[0] ?? "", other: kind === "goal" ? names[1] : undefined };
+  }
+  if (t.includes("red") || text.includes("red card")) return { kind: "red", minute, side, player: names[0] ?? "" };
+  if (t.includes("yellow")) return { kind: "yellow", minute, side, player: names[0] ?? "" };
+  if (t.includes("substitution")) return { kind: "sub", minute, side, player: names[0] ?? "", other: names[1] };
+  return null;
+}
+
+/** Lines of a formation from back to front, each ordered from the team's right to its left. */
+function shapeLineup(formation: string | undefined, starters: LineupPlayer[]): LineupPlayer[][] {
+  const gk = starters.filter((p) => p.pos === "G");
+  const outfield = starters.filter((p) => p.pos !== "G");
+  const depth = (a: string) => {
+    if (/^(CD|CB|RB|LB|D|SW|RWB|LWB)/.test(a)) return 1;
+    if (/^DM|^CDM/.test(a)) return 2;
+    if (/^AM|^CAM/.test(a)) return 4;
+    if (/^(F|CF|ST|LF|RF|LW|RW|W)/.test(a)) return 5;
+    return 3; // CM, LM, RM, M
+  };
+  const side = (a: string) => (/^R/.test(a) ? 0 : /-R$/.test(a) ? 1 : /-L$/.test(a) ? 3 : /^L/.test(a) ? 4 : 2);
+  outfield.sort((a, b) => depth(a.pos) - depth(b.pos) || side(a.pos) - side(b.pos));
+  const counts = (formation ?? "").split("-").map(Number).filter((n) => n > 0);
+  if (counts.reduce((a, b) => a + b, 0) !== outfield.length) return [gk, outfield];
+  const lines: LineupPlayer[][] = [];
+  let i = 0;
+  for (const n of counts) {
+    lines.push(outfield.slice(i, i + n).sort((a, b) => side(a.pos) - side(b.pos)));
+    i += n;
+  }
+  return [gk, ...lines];
+}
+
+type EspnRoster = NonNullable<EspnSummary["rosters"]>[number];
+
+function lineupOf(r: EspnRoster | undefined, subs: MatchEvent[]) {
+  if (!r?.roster?.length) return null;
+  const players: LineupPlayer[] = r.roster.map((p) => {
+    const stat = (n: string) => p.stats?.find((s) => s.name === n)?.value ?? 0;
+    const name = p.athlete.displayName;
+    const subIn = subs.find((s) => s.player === name);
+    const subOut = subs.find((s) => s.other === name);
+    return {
+      name,
+      short: p.athlete.shortName ?? name,
+      number: p.jersey ?? "",
+      pos: p.position?.abbreviation ?? "",
+      starter: p.starter,
+      goals: stat("totalGoals"),
+      assists: stat("goalAssists"),
+      yellow: stat("yellowCards"),
+      red: stat("redCards"),
+      ownGoals: stat("ownGoals"),
+      inAt: p.subbedIn ? (subIn?.minute ?? "") : undefined,
+      outAt: p.subbedOut ? (subOut?.minute ?? "") : undefined,
+    };
+  });
+  const starters = players.filter((p) => p.starter);
+  return {
+    formation: r.formation ?? null,
+    lines: shapeLineup(r.formation, starters),
+    bench: players.filter((p) => !p.starter).sort((a, b) => Number(!!b.inAt) - Number(!!a.inAt)),
+  };
+}
+
+export async function getMatchDetail(m: Match): Promise<MatchDetail["espn"]> {
+  const slug = SLUG[m.competition];
+  if (!slug) return null;
+  const id = await findEvent(m, slug);
+  if (!id) return null;
+  const live = m.status === "IN_PLAY" || m.status === "PAUSED";
+  const finished = m.status === "FINISHED";
+  const s = await get<EspnSummary>(`${BASE}/${slug}/summary?event=${id}`, live ? 30_000 : finished ? 30 * 60_000 : 5 * 60_000);
+
+  const comp = s.header?.competitions?.[0];
+  const box = s.boxscore?.teams ?? [];
+  const homeBox = box.find((t) => t.homeAway === "home") ?? box[0];
+  const awayBox = box.find((t) => t.homeAway === "away") ?? box[1];
+  const homeName = homeBox?.team.displayName ?? "";
+  const events = (s.keyEvents ?? []).map((e) => eventOf(e, homeName)).filter((e): e is MatchEvent => e !== null);
+  const subs = events.filter((e) => e.kind === "sub");
+  const roster = (side: TeamSide) => s.rosters?.find((r) => r.homeAway === side);
+
+  return {
+    id,
+    state: comp?.status?.type?.state ?? "pre",
+    clock: comp?.status?.type?.shortDetail ?? comp?.status?.displayClock ?? "",
+    events,
+    stats: homeBox && awayBox ? { home: statsOf(homeBox.statistics), away: statsOf(awayBox.statistics) } : null,
+    lineups: { home: lineupOf(roster("home"), subs), away: lineupOf(roster("away"), subs) },
+    venue: [s.gameInfo?.venue?.fullName, s.gameInfo?.venue?.address?.city].filter(Boolean).join(", ") || null,
+    attendance: s.gameInfo?.attendance ?? null,
+    referee: s.gameInfo?.officials?.[0]?.displayName ?? null,
+  };
+}

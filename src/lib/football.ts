@@ -73,6 +73,12 @@ export async function getMatches(): Promise<Match[]> {
     .sort((a, b) => a.utcDate.localeCompare(b.utcDate));
 }
 
+/** One match by its football-data.org id. Finished matches change rarely, so cache them longer. */
+export async function getMatch(id: number): Promise<Match> {
+  const m = await fd<FdMatch>(`/matches/${id}`, 60_000);
+  return toMatch(m);
+}
+
 /** Year the current European season started in (seasons run August–May). */
 function seasonYear(): number {
   const [y, m] = bkkDate(0).split("-").map(Number);

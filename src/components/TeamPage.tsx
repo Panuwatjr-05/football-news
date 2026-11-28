@@ -27,7 +27,8 @@ function SeasonRow({ m, fdId, now, showComp }: { m: Match; fdId: number; now: nu
   const live = isLive(m);
   const meta = [home ? "เหย้า" : "เยือน", showComp && competitionTh(m.competition), m.matchday && `นัดที่ ${m.matchday}`].filter(Boolean);
   return (
-    <li className={`flex items-center gap-3 px-3 py-3 text-sm ${live ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
+    <li className={`relative flex items-center gap-3 px-3 py-3 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60 ${live ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
+      <Link href={`/match/${m.id}`} className="absolute inset-0" aria-label={`รายละเอียดนัด ${m.home.name} พบ ${m.away.name}`} />
       <div className="w-16 shrink-0 text-xs leading-snug text-zinc-500 dark:text-zinc-400">
         <div>{dayLabel(bkkDay(m.utcDate))}</div>
         {m.status !== "FINISHED" && <div>{bkkTime(m.utcDate)}</div>}
@@ -35,7 +36,7 @@ function SeasonRow({ m, fdId, now, showComp }: { m: Match; fdId: number; now: nu
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <Crest src={opp.crest} />
-          <TeamName t={opp} className="font-medium" />
+          <TeamName t={opp} className="relative font-medium" />
         </div>
         <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">{meta.join(" · ")}</p>
       </div>

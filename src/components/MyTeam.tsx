@@ -92,7 +92,11 @@ function Scoreboard({ focus, team, now }: { focus: Focus; team: Team; now: numbe
   const { m, kind } = focus;
   const r = kind === "result" ? resultFor(m, team.fdId) : null;
   return (
-    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 pt-1 pb-3 sm:px-5 sm:pb-4">
+    <Link
+      href={`/match/${m.id}`}
+      aria-label={`รายละเอียดนัด ${m.home.name} พบ ${m.away.name}`}
+      className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 pt-1 pb-3 hover:bg-zinc-50 sm:px-5 sm:pb-4 dark:hover:bg-zinc-800/40"
+    >
       <Side t={m.home} ours={m.home.id === team.fdId} />
       <div className="flex flex-col items-center gap-1.5">
         {kind === "next" ? (
@@ -122,7 +126,7 @@ function Scoreboard({ focus, team, now }: { focus: Focus; team: Team; now: numbe
         )}
       </div>
       <Side t={m.away} ours={m.away.id === team.fdId} />
-    </div>
+    </Link>
   );
 }
 
@@ -297,9 +301,9 @@ export function ResultsStrip({ exclude, onMore }: { exclude: string[]; onMore: (
     <div className="mb-4 lg:hidden">
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
         {rows.slice(0, 10).map((m) => (
-          <button
+          <Link
             key={m.id}
-            onClick={onMore}
+            href={`/match/${m.id}`}
             aria-label={`${m.home.name} ${m.homeScore ?? 0}–${m.awayScore ?? 0} ${m.away.name}`}
             className="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-3 py-1 text-xs dark:border-zinc-800 dark:bg-zinc-900"
           >
@@ -309,7 +313,7 @@ export function ResultsStrip({ exclude, onMore }: { exclude: string[]; onMore: (
             </span>
             <Crest src={m.away.crest} />
             {isLive(m) && <span className="font-bold text-red-600 dark:text-red-400">LIVE</span>}
-          </button>
+          </Link>
         ))}
         <button onClick={onMore} className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold text-pitch-ink">
           ผลบอลทั้งหมด

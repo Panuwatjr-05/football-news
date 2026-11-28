@@ -130,13 +130,14 @@ export function MatchesPanel() {
               const live = m.status === "IN_PLAY" || m.status === "PAUSED";
               const showScore = m.homeScore !== null && m.awayScore !== null;
               return (
-                <li key={m.id} className={`-mx-2 flex items-center gap-2 rounded-md px-2 py-2 text-sm ${live ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
+                <li key={m.id} className={`relative -mx-2 flex items-center gap-2 rounded-md px-2 py-2 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60 ${live ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
+                  <Link href={`/match/${m.id}`} className="absolute inset-0 rounded-md" aria-label={`รายละเอียดนัด ${m.home.name} พบ ${m.away.name}`} />
                   <div className="w-14 shrink-0"><Status m={m} /></div>
                   <div className="min-w-0 flex-1 space-y-1">
                     {[{ t: m.home, s: m.homeScore }, { t: m.away, s: m.awayScore }].map(({ t, s }, i) => (
                       <div key={i} className="flex items-center gap-2">
                         <Crest src={t.crest} />
-                        <TeamName t={t} />
+                        <TeamName t={t} className="relative" />
                         <span className={`ml-auto font-semibold tabular-nums ${live ? "text-red-600" : ""}`}>{showScore ? s : ""}</span>
                       </div>
                     ))}
