@@ -535,14 +535,6 @@ export default function NewsApp() {
             </button>
           )}
 
-          {sources.length > 0 && (
-            <SourcesFooter
-              sources={sources}
-              unread={unread}
-              updated={fetchedAt ? timeAgo(fetchedAt, now) : null}
-              onClearRead={readIds.length > 0 ? () => setReadIds([]) : undefined}
-            />
-          )}
         </section>
 
         {/* ---------- sidebar ---------- */}
@@ -573,6 +565,14 @@ export default function NewsApp() {
           </div>
         </aside>
       </main>
+
+      <SiteFooter
+        sources={sources}
+        unread={unread}
+        updated={fetchedAt ? timeAgo(fetchedAt, now) : null}
+        year={new Date(now).getFullYear()}
+        onClearRead={readIds.length > 0 ? () => setReadIds([]) : undefined}
+      />
 
       {/* ---------- mobile bottom nav ---------- */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-zinc-200 bg-white/95 backdrop-blur lg:hidden dark:border-zinc-800 dark:bg-zinc-950/95">
@@ -678,89 +678,113 @@ export function FavoritesDialog({
 const SOURCE_GROUPS = [
   { key: "EPL", label: "พรีเมียร์ลีก" },
   { key: "LaLiga", label: "ลาลีกา" },
-  { key: "", label: "รวมทั้งสองลีก" },
+  { key: "", label: "ข่าวรวม" },
 ];
+const EXPLORE: [string, string][] = [
+  ["/table?league=epl", "ตารางพรีเมียร์ลีก"],
+  ["/table?league=laliga", "ตารางลาลีกา"],
+  ["/players?league=epl", "นักเตะพรีเมียร์ลีก"],
+  ["/players?league=laliga", "นักเตะลาลีกา"],
+];
+const footHead = "mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500";
 
-/** Feed status under the news list: reading stats, then each source grouped by league. */
-function SourcesFooter({
+/** Site footer, in the same black as the header: brand, links, where the news comes from. */
+function SiteFooter({
   sources,
   unread,
   updated,
+  year,
   onClearRead,
 }: {
   sources: SourceStatus[];
   unread: number;
   updated: string | null;
+  year: number;
   onClearRead?: () => void;
 }) {
   const parsed = sources.map((s) => {
     const m = s.name.match(/^(.*?)\s*\((EPL|LaLiga)\)$/);
     return { ...s, label: m ? m[1] : s.name, group: m ? m[2] : "" };
   });
-  const okCount = sources.filter((s) => s.ok).length;
+  const down = sources.filter((s) => !s.ok).length;
   const total = sources.reduce((n, s) => n + s.count, 0);
-  const stats: [string, React.ReactNode][] = [
-    ["ยังไม่ได้อ่าน", `${unread} ข่าว`],
-    ["อัปเดตล่าสุด", updated ?? "–"],
-    ["แหล่งข่าว", `${okCount}/${sources.length} ใช้งานได้`],
-  ];
   return (
-    <footer className="mt-8 rounded-xl border border-zinc-200 bg-white p-4 text-sm sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
-      <dl className="grid grid-cols-3 gap-3">
-        {stats.map(([k, v]) => (
-          <div key={k} className="min-w-0">
-            <dt className="text-xs text-zinc-500 dark:text-zinc-400">{k}</dt>
-            <dd className="mt-0.5 truncate font-semibold tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
+    <footer className="mt-10 bg-black text-zinc-300">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-8 pt-10 lg:grid-cols-12 lg:gap-8">
+        {/* brand */}
+        <div className="lg:col-span-4">
+          <Link href="/" aria-label="บอลเดลี่ หน้าแรก">
+            <Wordmark className="text-[28px]" />
+          </Link>
+          <p className="mt-3 max-w-xs text-sm leading-relaxed text-zinc-400">
+            ข่าวพรีเมียร์ลีกและลาลีกา รวมจากสื่อไทยและต่างประเทศ ไว้ในหน้าเดียว อัปเดตทุกนาที
+          </p>
+          {sources.length > 0 && (
+            <p className="mt-5 inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs text-zinc-300">
+              <span className={`h-1.5 w-1.5 rounded-full ${down ? "bg-amber-400" : "bg-[#3ddc84]"}`} aria-hidden />
+              {down ? `โหลดไม่ได้ ${down} แหล่ง` : "ทุกแหล่งข่าวทำงานปกติ"} · อัปเดต{updated ?? "–"}
+            </p>
+          )}
+        </div>
 
-      <div className="mt-4 space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-        {SOURCE_GROUPS.map((g) => {
-          const list = parsed.filter((s) => s.group === g.key);
-          if (list.length === 0) return null;
-          return (
-            <div key={g.key} className="sm:flex sm:gap-4">
-              <h3 className="mb-1.5 shrink-0 pt-1 text-xs font-semibold text-zinc-500 sm:mb-0 sm:w-24 dark:text-zinc-400">{g.label}</h3>
-              <ul className="flex flex-wrap gap-1.5">
-                {list.map((s) => (
-                  <li
-                    key={s.name}
-                    title={s.error}
-                    className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-1 text-xs ${
-                      s.ok
-                        ? "border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/60"
-                        : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300"
-                    }`}
-                  >
-                    <span className={`h-1.5 w-1.5 rounded-full ${s.ok ? "bg-pitch" : "bg-amber-500"}`} aria-hidden />
-                    <span className="font-medium">{s.label}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-px text-[11px] font-semibold tabular-nums ${
-                        s.ok ? "bg-white text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300" : "bg-amber-100 dark:bg-amber-900/50"
-                      }`}
-                    >
-                      {s.ok ? s.count : "โหลดไม่ได้"}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+        {/* links */}
+        <nav aria-label="ลิงก์ท้ายเว็บ" className="lg:col-span-2">
+          <h2 className={footHead}>สำรวจ</h2>
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm lg:grid-cols-1">
+            {EXPLORE.map(([href, label]) => (
+              <li key={href}>
+                <Link href={href} className="text-zinc-300 hover:text-white hover:underline">
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        {/* sources */}
+        {sources.length > 0 && (
+          <section aria-labelledby="sources-heading" className="lg:col-span-6">
+            <h2 id="sources-heading" className={footHead}>
+              แหล่งข่าว <span className="normal-case tracking-normal text-zinc-500">· {total} ข่าวใน 7 วัน</span>
+            </h2>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3">
+              {SOURCE_GROUPS.map((g) => {
+                const list = parsed.filter((s) => s.group === g.key);
+                if (list.length === 0) return null;
+                return (
+                  <div key={g.key}>
+                    <h3 className="mb-2 text-xs font-semibold text-white">{g.label}</h3>
+                    <ul className="space-y-1.5 text-sm">
+                      {list.map((s) => (
+                        <li key={s.name} title={s.error} className="flex items-baseline gap-2">
+                          <span className={`min-w-0 truncate ${s.ok ? "text-zinc-300" : "text-amber-400"}`}>{s.label}</span>
+                          <span className="ml-auto shrink-0 text-xs tabular-nums text-zinc-500">{s.ok ? s.count : "โหลดไม่ได้"}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
             </div>
-          );
-        })}
+          </section>
+        )}
       </div>
 
-      <p className="mt-4 border-t border-zinc-100 pt-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-        รวม {total} ข่าวในช่วง 7 วัน · เช็กข่าวใหม่ทุก 1 นาที · กดที่ข่าวเพื่ออ่านฉบับเต็มที่เว็บต้นทาง
-        {onClearRead && (
-          <>
-            {" · "}
-            <button onClick={onClearRead} className="underline hover:text-zinc-800 dark:hover:text-zinc-200">
-              ล้างประวัติการอ่าน
-            </button>
-          </>
-        )}
-      </p>
+      <div className="border-t border-white/10">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-5 text-xs text-zinc-500 sm:flex-row sm:items-center sm:gap-4">
+          <p>
+            © {year} BallDaily · ลิขสิทธิ์ข่าวเป็นของสำนักข่าวต้นทาง กดที่ข่าวเพื่ออ่านฉบับเต็ม · ผลบอลและตารางจาก football-data.org
+          </p>
+          <p className="flex shrink-0 items-center gap-3 sm:ml-auto">
+            <span>ยังไม่ได้อ่าน {unread} ข่าว</span>
+            {onClearRead && (
+              <button onClick={onClearRead} className="underline hover:text-white">
+                ล้างประวัติการอ่าน
+              </button>
+            )}
+          </p>
+        </div>
+      </div>
     </footer>
   );
 }

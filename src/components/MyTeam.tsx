@@ -5,6 +5,7 @@ import { bkkDay, bkkTime, dayLabel, timeAgo } from "@/lib/format";
 import { isLive, isUpcoming, useMatches, useNow, useTeamMatches } from "@/lib/stores";
 import { TEAM_BY_ID, TEAMS, type Team } from "@/lib/teams";
 import type { Article, Match } from "@/lib/types";
+import { Cover } from "./ArticleCard";
 import { countdown } from "./LiveBits";
 import { Crest } from "./SidePanels";
 
@@ -139,11 +140,16 @@ function Stories({ items, now, onOpen, title }: { items: Article[]; now: number;
               rel="noopener noreferrer"
               onClick={() => onOpen(a)}
               onAuxClick={() => onOpen(a)}
-              className="block px-4 py-1.5 hover:bg-zinc-50 sm:px-5 sm:py-2 dark:hover:bg-zinc-800/60"
+              className="group flex items-center gap-3 px-4 py-2 hover:bg-zinc-50 sm:px-5 dark:hover:bg-zinc-800/60"
             >
-              <span className="line-clamp-2 text-[15px] font-medium leading-[1.4] text-pretty th:leading-[1.55]">{a.title}</span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                {a.source} · {timeAgo(a.publishedAt, now)}
+              <span className="aspect-[16/10] w-24 shrink-0 overflow-hidden rounded-lg bg-zinc-100 sm:w-28 dark:bg-zinc-800">
+                <Cover a={a} compact />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 text-[15px] font-medium leading-[1.4] text-pretty th:leading-[1.55]">{a.title}</span>
+                <span className="mt-0.5 block text-xs text-zinc-500 dark:text-zinc-400">
+                  {a.source} · {timeAgo(a.publishedAt, now)}
+                </span>
               </span>
             </a>
           </li>

@@ -38,7 +38,8 @@ export function LeagueChip({ league }: { league: Article["league"] }) {
   );
 }
 
-function Cover({ a }: { a: Article }) {
+/** Story image, or a league-coloured placeholder naming the source. `compact` is for small thumbnails. */
+export function Cover({ a, compact }: { a: Article; compact?: boolean }) {
   const [broken, setBroken] = useState(false);
   if (a.image && !broken) {
     return (
@@ -60,10 +61,10 @@ function Cover({ a }: { a: Article }) {
       }`}
     >
       <Icon name="ball" className="pointer-events-none absolute -bottom-5 -right-4 h-20 w-20 opacity-15" />
-      <span className="hidden text-[11px] font-semibold uppercase tracking-widest text-white sm:block">
+      <span className={`hidden text-[11px] font-semibold uppercase tracking-widest text-white ${compact ? "" : "sm:block"}`}>
         {a.league === "epl" ? "Premier League" : "LaLiga"}
       </span>
-      <span className="line-clamp-3 text-xs font-bold leading-tight sm:text-base">{a.source}</span>
+      <span className={`line-clamp-3 font-bold leading-tight ${compact ? "text-[11px]" : "text-xs sm:text-base"}`}>{a.source}</span>
     </div>
   );
 }
