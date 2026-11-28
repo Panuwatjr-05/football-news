@@ -1,6 +1,6 @@
 import "server-only";
 import { readCache, writeCache } from "./db";
-import type { League, PlayerProfile, PlayerSeason, PlayerTrait } from "./types";
+import type { CareerSeason, League, PlayerProfile, PlayerSeason, PlayerTrait } from "./types";
 
 // Player bios and season stats from ESPN's team rosters (no key, no rate limit we
 // have hit). A whole league's rosters also let us rank a player against everyone
@@ -231,4 +231,70 @@ export async function getPlayerProfile(league: League, name: string, aliases: st
 export async function warmPlayers(): Promise<number> {
   const lists = await Promise.allSettled((Object.values(SLUG) as string[]).map((slug) => players(slug)));
   return lists.reduce((n, r) => n + (r.status === "fulfilled" ? r.value.length : 0), 0);
+}
+
+// ---------- career ----------
+
+interface EspnCareer {
+  filters?: { name: string; value: string; options: { value: string; displayValue: string }[] }[];
+  teams?: Record<string, { id: string; displayName: string; shortDisplayName?: string; color?: string; logos?: { href: string }[] }>;
+  leagues?: Record<string, { displayName?: string; abbreviation?: string }>;
+  categories?: {
+    names?: string[];
+    statistics?: { teamId: string; teamSlug: string; leagueSlug?: string; season?: { year: number; displayName?: string }; stats: string[] }[];
+  }[];
+}
+
+const CAREER = (id: string, team?: string) =>
+  `https://site.web.api.espn.com/apis/common/v3/sports/soccer/athletes/${id}/stats${team ? `?team=${team}` : ""}`;
+
+/** A club's league seasons from one ESPN stats page (the club's domestic league is its default). */
+function clubSeasons(j: EspnCareer): CareerSeason[] {
+  const league = j.filters?.find((f) => f.name === "league")?.value ?? "";
+  // National teams and youth sides default to an international competition: leave them out.
+  if (!league || /^(fifa|uefa|club|conmebol|concacaf|caf|afc)\./.test(league)) return [];
+  const cat = j.categories?.[0];
+  const names = cat?.names ?? [];
+  const col = (row: string[], n: string) => Number(row[names.indexOf(n)] ?? 0) || 0;
+  return (cat?.statistics ?? [])
+    .filter((st) => st.season && (!st.leagueSlug || st.leagueSlug === league))
+    .map((st) => {
+      const t = j.teams?.[st.teamSlug];
+      const y = st.season!.year;
+      return {
+        year: y,
+        // "2021-22 German Bundesliga" spans two years; "2018 Norwegian Eliteserien" is one.
+        label: /^\d{4}-\d{2}/.test(st.season!.displayName ?? "") ? `${y}/${String(y + 1).slice(2)}` : String(y),
+        teamId: st.teamId,
+        team: t?.shortDisplayName ?? t?.displayName ?? st.teamSlug,
+        color: t?.color && /^[0-9a-f]{6}$/i.test(t.color) ? `#${t.color.toLowerCase()}` : null,
+        logo: t?.logos?.[0]?.href ?? null,
+        league: j.leagues?.[league]?.displayName ?? league,
+        starts: col(st.stats, "STRT"),
+        goals: col(st.stats, "G"),
+        assists: col(st.stats, "A"),
+      };
+    });
+}
+
+/** League goals season by season across every club ESPN has for the player, oldest first. */
+export async function getCareer(espnId: string): Promise<CareerSeason[]> {
+  const key = `espn:career:${espnId}`;
+  const hit = await readCache<CareerSeason[]>(key);
+  if (hit && Date.now() - hit.ts < 24 * 3_600_000) return hit.data;
+  try {
+    const first = await json<EspnCareer>(CAREER(espnId));
+    const current = first.filters?.find((f) => f.name === "team")?.value;
+    const others = (first.filters?.find((f) => f.name === "team")?.options ?? []).map((o) => o.value).filter((v) => v !== current);
+    const pages = await Promise.allSettled(others.map((t) => json<EspnCareer>(CAREER(espnId, t))));
+    const seasons = [first, ...pages.flatMap((p) => (p.status === "fulfilled" ? [p.value] : []))].flatMap(clubSeasons);
+    // Oldest first. Two clubs in one season (a January move): the club the player stayed at comes second.
+    const lastYear = (teamId: string) => Math.max(...seasons.filter((s) => s.teamId === teamId).map((s) => s.year));
+    seasons.sort((a, b) => a.year - b.year || lastYear(a.teamId) - lastYear(b.teamId));
+    await writeCache(key, seasons);
+    return seasons;
+  } catch (e) {
+    if (hit) return hit.data;
+    throw e;
+  }
 }

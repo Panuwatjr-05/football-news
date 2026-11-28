@@ -210,3 +210,18 @@ export interface PlayerProfile {
   /** Who the traits compare against, e.g. "กองหน้า 61 คนในลีก". */
   traitsVs: string;
 }
+
+/** One club season in a player's career (domestic league only), from ESPN. */
+export interface CareerSeason {
+  year: number;
+  /** "2022/23", or "2018" for calendar-year leagues. */
+  label: string;
+  teamId: string;
+  team: string;
+  color: string | null;
+  logo: string | null;
+  league: string;
+  starts: number;
+  goals: number;
+  assists: number;
+}

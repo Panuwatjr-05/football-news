@@ -5,8 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ageOn, detectPlayers, PLAYER_BY_ID, PLAYERS, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
-import type { ApiError, Article, NewsResponse, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
+import type { ApiError, Article, CareerSeason, NewsResponse, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
 import ArticleCard from "./ArticleCard";
+import CareerChart from "./CareerChart";
 import { Icon } from "./Icon";
 import PageHeader, { HeaderLink } from "./PageHeader";
 import { Err, Loading, NoKey } from "./SidePanels";
@@ -425,6 +426,7 @@ export default function PlayerPage({ id }: { id: string }) {
   const [readIds, setReadIds] = useStored<string[]>("read", []);
   const [saved, setSaved] = useStored<Article[]>("saved", []);
   const [attempt, setAttempt] = useState(0);
+  const [career, setCareer] = useState<CareerSeason[] | null>(null);
 
   useEffect(() => {
     fetch(`/api/player/${id}`)
@@ -432,6 +434,12 @@ export default function PlayerPage({ id }: { id: string }) {
       .then(setStats)
       .catch(() => setStats({ error: "upstream" }));
   }, [id, attempt]);
+  useEffect(() => {
+    fetch(`/api/player/${id}/career`)
+      .then((r) => r.json())
+      .then((d: { seasons?: CareerSeason[] }) => setCareer(d.seasons ?? []))
+      .catch(() => setCareer([]));
+  }, [id]);
   useEffect(() => {
     fetch("/api/news")
       .then((r) => r.json())
@@ -457,7 +465,7 @@ export default function PlayerPage({ id }: { id: string }) {
       </PageHeader>
 
       <main className="mx-auto max-w-6xl px-4 py-6">
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-4">
             <Hero player={player} profile={profile} shirt={profile?.jersey ?? person?.shirtNumber ?? null} now={now} />
 
@@ -485,6 +493,7 @@ export default function PlayerPage({ id }: { id: string }) {
             ) : (
               <SeasonStats stats={stats} league={player.league} />
             )}
+            {career && career.length > 1 && <CareerChart seasons={career} />}
           </div>
 
           <aside className="space-y-4">
