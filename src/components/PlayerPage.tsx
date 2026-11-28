@@ -7,7 +7,7 @@ import { useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
 import type { ApiError, Article, CareerSeason, NewsResponse, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
 import ArticleCard from "./ArticleCard";
-import CareerChart from "./CareerChart";
+import TransferChart from "./TransferChart";
 import { Icon } from "./Icon";
 import PageHeader, { HeaderLink } from "./PageHeader";
 import { Err, Loading, NoKey } from "./SidePanels";
@@ -493,7 +493,7 @@ export default function PlayerPage({ id }: { id: string }) {
             ) : (
               <SeasonStats stats={stats} league={player.league} />
             )}
-            {career && career.length > 1 && <CareerChart seasons={career} />}
+            {career && <TransferChart playerId={id} career={career} now={now} />}
           </div>
 
           <aside className="space-y-4">
