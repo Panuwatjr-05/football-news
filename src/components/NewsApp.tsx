@@ -536,28 +536,12 @@ export default function NewsApp() {
           )}
 
           {sources.length > 0 && (
-            <footer className="mt-8 border-t border-zinc-200 pt-4 text-xs text-zinc-500 dark:text-zinc-400 dark:border-zinc-800">
-              <p className="mb-1">
-                ยังไม่ได้อ่าน {unread} ข่าว · อัปเดตล่าสุด {fetchedAt && timeAgo(fetchedAt, now)} · เช็กข่าวใหม่ทุก 1 นาที ·
-                กดที่ข่าวเพื่ออ่านฉบับเต็มที่เว็บต้นทาง
-                {readIds.length > 0 && (
-                  <>
-                    {" · "}
-                    <button onClick={() => setReadIds([])} className="underline hover:text-zinc-700">
-                      ล้างประวัติการอ่าน
-                    </button>
-                  </>
-                )}
-              </p>
-              <p className="flex flex-wrap gap-x-3 gap-y-1">
-                {sources.map((s, i) => (
-                  <span key={i} title={s.error} className="inline-flex items-center gap-1">
-                    <Icon name={s.ok ? "check" : "alert"} className={`h-3.5 w-3.5 ${s.ok ? "text-pitch-ink" : "text-amber-600"}`} />
-                    {s.name} ({s.count}){!s.ok && <span className="sr-only"> โหลดไม่สำเร็จ</span>}
-                  </span>
-                ))}
-              </p>
-            </footer>
+            <SourcesFooter
+              sources={sources}
+              unread={unread}
+              updated={fetchedAt ? timeAgo(fetchedAt, now) : null}
+              onClearRead={readIds.length > 0 ? () => setReadIds([]) : undefined}
+            />
           )}
         </section>
 
@@ -688,5 +672,95 @@ export function FavoritesDialog({
         </button>
       </div>
     </dialog>
+  );
+}
+
+const SOURCE_GROUPS = [
+  { key: "EPL", label: "พรีเมียร์ลีก" },
+  { key: "LaLiga", label: "ลาลีกา" },
+  { key: "", label: "รวมทั้งสองลีก" },
+];
+
+/** Feed status under the news list: reading stats, then each source grouped by league. */
+function SourcesFooter({
+  sources,
+  unread,
+  updated,
+  onClearRead,
+}: {
+  sources: SourceStatus[];
+  unread: number;
+  updated: string | null;
+  onClearRead?: () => void;
+}) {
+  const parsed = sources.map((s) => {
+    const m = s.name.match(/^(.*?)\s*\((EPL|LaLiga)\)$/);
+    return { ...s, label: m ? m[1] : s.name, group: m ? m[2] : "" };
+  });
+  const okCount = sources.filter((s) => s.ok).length;
+  const total = sources.reduce((n, s) => n + s.count, 0);
+  const stats: [string, React.ReactNode][] = [
+    ["ยังไม่ได้อ่าน", `${unread} ข่าว`],
+    ["อัปเดตล่าสุด", updated ?? "–"],
+    ["แหล่งข่าว", `${okCount}/${sources.length} ใช้งานได้`],
+  ];
+  return (
+    <footer className="mt-8 rounded-xl border border-zinc-200 bg-white p-4 text-sm sm:p-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <dl className="grid grid-cols-3 gap-3">
+        {stats.map(([k, v]) => (
+          <div key={k} className="min-w-0">
+            <dt className="text-xs text-zinc-500 dark:text-zinc-400">{k}</dt>
+            <dd className="mt-0.5 truncate font-semibold tabular-nums">{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="mt-4 space-y-3 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+        {SOURCE_GROUPS.map((g) => {
+          const list = parsed.filter((s) => s.group === g.key);
+          if (list.length === 0) return null;
+          return (
+            <div key={g.key} className="sm:flex sm:gap-4">
+              <h3 className="mb-1.5 shrink-0 pt-1 text-xs font-semibold text-zinc-500 sm:mb-0 sm:w-24 dark:text-zinc-400">{g.label}</h3>
+              <ul className="flex flex-wrap gap-1.5">
+                {list.map((s) => (
+                  <li
+                    key={s.name}
+                    title={s.error}
+                    className={`inline-flex items-center gap-1.5 rounded-full border py-1 pl-2.5 pr-1 text-xs ${
+                      s.ok
+                        ? "border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/60"
+                        : "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-300"
+                    }`}
+                  >
+                    <span className={`h-1.5 w-1.5 rounded-full ${s.ok ? "bg-pitch" : "bg-amber-500"}`} aria-hidden />
+                    <span className="font-medium">{s.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-px text-[11px] font-semibold tabular-nums ${
+                        s.ok ? "bg-white text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300" : "bg-amber-100 dark:bg-amber-900/50"
+                      }`}
+                    >
+                      {s.ok ? s.count : "โหลดไม่ได้"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-4 border-t border-zinc-100 pt-3 text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
+        รวม {total} ข่าวในช่วง 7 วัน · เช็กข่าวใหม่ทุก 1 นาที · กดที่ข่าวเพื่ออ่านฉบับเต็มที่เว็บต้นทาง
+        {onClearRead && (
+          <>
+            {" · "}
+            <button onClick={onClearRead} className="underline hover:text-zinc-800 dark:hover:text-zinc-200">
+              ล้างประวัติการอ่าน
+            </button>
+          </>
+        )}
+      </p>
+    </footer>
   );
 }

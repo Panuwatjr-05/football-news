@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { bkkDay, bkkTime, dayLabel } from "@/lib/format";
-import { competitionTh, recordOf, RESULT_STYLE, RESULT_TH, resultFor, scoreFor, seasonLabel, type Result } from "@/lib/season";
+import { competitionTh, recordOf, RESULT_STYLE, RESULT_TH, resultFor, scoreFor, seasonLabel, type Result, type SeasonRecord } from "@/lib/season";
 import { PLAYERS } from "@/lib/players";
 import { isLive, isUpcoming, useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
@@ -62,6 +62,49 @@ function SeasonRow({ m, fdId, now, showComp }: { m: Match; fdId: number; now: nu
         <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{m.status === "POSTPONED" ? "เลื่อน" : "—"}</span>
       )}
     </li>
+  );
+}
+
+/** Season record for the chosen competition: W-D-L as a split bar, then goals. */
+function RecordSummary({ rec, label }: { rec: SeasonRecord; label: string }) {
+  const parts: { r: Result; n: number }[] = [
+    { r: "W", n: rec.won },
+    { r: "D", n: rec.draw },
+    { r: "L", n: rec.lost },
+  ];
+  const diff = rec.goalsFor - rec.goalsAgainst;
+  return (
+    <div className="mb-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex items-baseline gap-2">
+        <h3 className="font-semibold">{label}</h3>
+        <span className="text-sm text-zinc-500 dark:text-zinc-400">{rec.played} นัด</span>
+      </div>
+      <div className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+        {parts
+          .filter((p) => p.n > 0)
+          .map((p) => (
+            <span key={p.r} className={RESULT_STYLE[p.r]} style={{ flexGrow: p.n }} />
+          ))}
+      </div>
+      <dl className="mt-3 flex flex-wrap items-end gap-x-5 gap-y-2 text-sm">
+        {parts.map((p) => (
+          <div key={p.r} className="flex items-center gap-1.5">
+            <span className={`h-2.5 w-2.5 rounded-full ${RESULT_STYLE[p.r]}`} aria-hidden />
+            <dt className="text-zinc-600 dark:text-zinc-300">{RESULT_TH[p.r]}</dt>
+            <dd className="font-bold tabular-nums">{p.n}</dd>
+          </div>
+        ))}
+        <div className="flex items-center gap-1.5 sm:ml-auto">
+          <dt className="text-zinc-600 dark:text-zinc-300">ยิงได้-เสีย</dt>
+          <dd className="font-bold tabular-nums">
+            {rec.goalsFor}-{rec.goalsAgainst}
+            <span className={`ml-1.5 text-xs font-semibold ${diff > 0 ? "text-pitch-ink" : diff < 0 ? "text-red-600 dark:text-red-400" : "text-zinc-500"}`}>
+              ({diff > 0 ? `+${diff}` : diff})
+            </span>
+          </dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 
@@ -323,10 +366,10 @@ export default function TeamPage({ id }: { id: string }) {
             ) : (
               <>
                 {tab === "results" && rec.played > 0 && (
-                  <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-300">
-                    {comp === "all" ? "ทุกรายการ" : competitionTh(comp)}: ชนะ {rec.won} · เสมอ {rec.draw} · แพ้ {rec.lost} · ยิงได้ {rec.goalsFor} เสีย{" "}
-                    {rec.goalsAgainst}
-                  </p>
+                  <RecordSummary
+                    rec={rec}
+                    label={comp !== "all" ? competitionTh(comp) : comps.length === 1 ? competitionTh(comps[0]) : "ทุกรายการ"}
+                  />
                 )}
                 {(tab === "results" ? results : fixtures).length === 0 ? (
                   <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
