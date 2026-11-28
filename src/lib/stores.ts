@@ -123,3 +123,48 @@ function subscribeClock(l: () => void) {
 export function useNow(): number {
   return useSyncExternalStore(subscribeClock, () => nowValue, () => nowValue);
 }
+
+// ---------- one team's matches in every competition (cups included), polled once per minute ----------
+
+type TeamMatchesState = { matches: Match[] } | ApiError | null;
+const teamState = new Map<string, TeamMatchesState>();
+const teamListeners = new Map<string, Set<() => void>>();
+const teamTimers = new Map<string, ReturnType<typeof setInterval>>();
+
+async function loadTeam(id: string) {
+  try {
+    const next: TeamMatchesState = await fetch(`/api/team/${id}`).then((r) => r.json());
+    const prev = teamState.get(id);
+    // Keep the last good list if this poll failed.
+    if (!("error" in (next ?? {})) || !prev || "error" in prev) teamState.set(id, next);
+  } catch {
+    if (!teamState.get(id)) teamState.set(id, { error: "upstream" });
+  }
+  teamListeners.get(id)?.forEach((l) => l());
+}
+
+function subscribeTeam(id: string, l: () => void) {
+  if (!teamListeners.has(id)) teamListeners.set(id, new Set());
+  const set = teamListeners.get(id)!;
+  set.add(l);
+  if (set.size === 1) {
+    loadTeam(id);
+    teamTimers.set(id, setInterval(() => loadTeam(id), 60_000));
+  }
+  return () => {
+    set.delete(l);
+    if (set.size === 0) clearInterval(teamTimers.get(id));
+  };
+}
+
+const noTeam = () => () => {};
+
+/** Matches of one team (league and cups). `null` while loading or when `id` is null. */
+export function useTeamMatches(id: string | null): TeamMatchesState {
+  const subscribe = useCallback((l: () => void) => (id ? subscribeTeam(id, l) : noTeam()), [id]);
+  return useSyncExternalStore(
+    subscribe,
+    () => (id ? (teamState.get(id) ?? null) : null),
+    () => null,
+  );
+}

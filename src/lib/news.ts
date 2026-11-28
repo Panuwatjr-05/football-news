@@ -85,6 +85,18 @@ function pickImage(item: Item): string | undefined {
 }
 
 const clean = (s = "") => s.replace(/\s+/g, " ").trim();
+
+// Feed furniture that publishers append to their excerpts: newsletter plugs,
+// "Continue reading", WordPress "The post … appeared first on …", "[…]".
+const BOILERPLATE = [
+  /\bContinue reading\W*$/i,
+  /\bRead more\W*$/i,
+  /\bThe post\b.*\bappeared first on\b.*$/i,
+  /\bSign up (?:for|to)\b[^.!?]*?(?:here|newsletter|Football Daily)[.!]?/gi,
+  /\bFixtures \| Tables\b[^.]*?(?:\|[^|.]*){0,4}/gi,
+  /\s*\[(?:…|\.\.\.|&#8230;)\]\s*$/,
+];
+const cleanSummary = (s = "") => BOILERPLATE.reduce((t, re) => t.replace(re, " "), clean(s)).replace(/\s+/g, " ").trim();
 const normTitle = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 const hash = (s: string) => createHash("sha1").update(s).digest("hex").slice(0, 16);
 
@@ -95,7 +107,7 @@ function toArticle(feed: Feed, item: Item, now: number): Article | null {
 
   let title = clean(item.title);
   let source = feed.name;
-  let summary = clean(item.contentSnippet ?? "");
+  let summary = cleanSummary(item.contentSnippet ?? "");
 
   if (feed.google) {
     const publisher = typeof item.gsource === "string" ? item.gsource : item.gsource?._;

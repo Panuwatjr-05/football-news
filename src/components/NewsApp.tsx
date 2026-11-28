@@ -6,7 +6,9 @@ import { isLive, useMatches, useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID, TEAMS } from "@/lib/teams";
 import type { Article, League, NewsResponse, SourceStatus } from "@/lib/types";
 import ArticleCard from "./ArticleCard";
-import { FavNextMatches, LiveTicker } from "./LiveBits";
+import { Icon, type IconName } from "./Icon";
+import { LiveTicker } from "./LiveBits";
+import MyTeam, { ResultsStrip } from "./MyTeam";
 import { MatchesPanel, StandingsPanel } from "./SidePanels";
 
 type Tab = "all" | League | "transfer" | "fav" | "saved";
@@ -28,6 +30,8 @@ export default function NewsApp() {
   const [sources, setSources] = useState<SourceStatus[]>([]);
   const [fetchedAt, setFetchedAt] = useState<string>("");
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
+  // Background polls that failed in a row; the feed shown may be getting old.
+  const [pollFails, setPollFails] = useState(0);
 
   const [tab, setTabRaw] = useState<Tab>("all");
   const [lang, setLangRaw] = useStored<LangFilter>("lang", "all");
@@ -42,6 +46,35 @@ export default function NewsApp() {
   const [side, setSide] = useState<Side>("matches");
   const [mobileView, setMobileView] = useState<MobileView>("news");
   const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  // Phones: search hides behind an icon and the theme/notification switches live in a menu.
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (searchOpen) searchRef.current?.focus();
+  }, [searchOpen]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    };
+    document.addEventListener("keydown", close);
+    document.addEventListener("pointerdown", close);
+    return () => {
+      document.removeEventListener("keydown", close);
+      document.removeEventListener("pointerdown", close);
+    };
+  }, [menuOpen]);
+  // The tab row scrolls sideways on phones; fade its edge while more tabs are hidden.
+  const [tabsMore, setTabsMore] = useState(false);
+  const tabsRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const update = () => setTabsMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    new ResizeObserver(update).observe(el);
+  }, []);
   const now = useNow();
   const matches = useMatches();
 
@@ -73,11 +106,20 @@ export default function NewsApp() {
       };
   }, []);
 
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
   const toggleNotify = async () => {
+    setMenuOpen(false);
     if (notify) return setNotify(false);
-    if (!canNotify()) return alert("เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน");
+    if (!canNotify()) return setNotice("เบราว์เซอร์นี้แจ้งเตือนไม่ได้ ลองเปิดเว็บใน Chrome หรือ Edge หรือติดตั้งเป็นแอปบนหน้าจอโฮม");
     const perm = await Notification.requestPermission();
-    if (perm !== "granted") return alert("เบราว์เซอร์ไม่อนุญาตการแจ้งเตือน ลองเปิดสิทธิ์ในการตั้งค่าเว็บไซต์");
+    if (perm !== "granted")
+      return setNotice("เบราว์เซอร์ยังไม่อนุญาตให้แจ้งเตือน กดไอคอนแม่กุญแจข้างแถบที่อยู่ แล้วเปิด “การแจ้งเตือน” จากนั้นกดปุ่มกระดิ่งอีกครั้ง");
     setNotify(true);
     new Notification("🔔 เปิดการแจ้งเตือนแล้ว", {
       body: favorites.length
@@ -116,6 +158,7 @@ export default function NewsApp() {
         setSources(data.sources);
         setFetchedAt(data.fetchedAt);
         setStatus("ok");
+        setPollFails(0);
         if (initial || knownIds.current.size === 0) {
           knownIds.current = new Set(data.items.map((a) => a.id));
           setItems(data.items);
@@ -132,6 +175,7 @@ export default function NewsApp() {
         }
       } catch {
         if (initial) setStatus("error");
+        else setPollFails((n) => n + 1);
       }
     },
     [push],
@@ -175,40 +219,51 @@ export default function NewsApp() {
   };
 
   // ---- filtering ----
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const base = tab === "saved" ? saved : items;
-    return base.filter((a) => {
-      if ((tab === "epl" || tab === "laliga") && a.league !== tab) return false;
-      if (tab === "transfer" && !a.transfer) return false;
-      if (tab === "fav" && !a.teams.some((t) => favSet.has(t))) return false;
-      if (tab !== "saved" && hideRead && readSet.has(a.id)) return false;
+  // Language, search and "hide read" apply to every tab, so the tab counts use them too.
+  const matchesFilters = useCallback(
+    (a: Article, keepRead: boolean) => {
+      const needle = q.trim().toLowerCase();
+      if (!keepRead && hideRead && readSet.has(a.id)) return false;
       if (lang !== "all" && a.lang !== lang) return false;
       if (needle && !`${a.title} ${a.summary} ${a.source}`.toLowerCase().includes(needle)) return false;
       return true;
-    });
-  }, [items, saved, tab, lang, q, favSet, readSet, hideRead]);
-
-  const counts: Record<Tab, number> = useMemo(
-    () => ({
-      all: items.length,
-      epl: items.filter((a) => a.league === "epl").length,
-      laliga: items.filter((a) => a.league === "laliga").length,
-      transfer: items.filter((a) => a.transfer).length,
-      fav: items.filter((a) => a.teams.some((t) => favSet.has(t))).length,
-      saved: saved.length,
-    }),
-    [items, saved, favSet],
+    },
+    [q, lang, hideRead, readSet],
   );
+  const pool = useMemo(() => items.filter((a) => matchesFilters(a, false)), [items, matchesFilters]);
+  const savedPool = useMemo(() => saved.filter((a) => matchesFilters(a, true)), [saved, matchesFilters]);
+  const inTab = useCallback(
+    (a: Article, t: Tab) =>
+      t === "epl" || t === "laliga" ? a.league === t : t === "transfer" ? a.transfer : t === "fav" ? a.teams.some((x) => favSet.has(x)) : true,
+    [favSet],
+  );
+  const filtered = useMemo(
+    () => (tab === "saved" ? savedPool : pool.filter((a) => inTab(a, tab))),
+    [tab, pool, savedPool, inTab],
+  );
+  const counts = useMemo(() => {
+    const c = { saved: savedPool.length } as Record<Tab, number>;
+    for (const t of ["all", "epl", "laliga", "transfer", "fav"] as Tab[]) c[t] = pool.filter((a) => inTab(a, t)).length;
+    return c;
+  }, [pool, savedPool, inTab]);
+  const activeFilters = [q.trim() && `คำค้น “${q.trim()}”`, lang !== "all" && (lang === "th" ? "เฉพาะข่าวไทย" : "เฉพาะข่าวอังกฤษ"), tab !== "saved" && hideRead && "ซ่อนที่อ่านแล้ว"].filter(
+    Boolean,
+  ) as string[];
+  const clearFilters = () => {
+    setQ("");
+    setSearchOpen(false);
+    setLang("all");
+    setHideRead(false);
+  };
   const unread = useMemo(() => items.filter((a) => !readSet.has(a.id)).length, [items, readSet]);
 
-  const tabs: { id: Tab; label: string; active: string }[] = [
+  const tabs: { id: Tab; label: string; active: string; icon?: IconName }[] = [
     { id: "all", label: "ทั้งหมด", active: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" },
     { id: "epl", label: "พรีเมียร์ลีก", active: "bg-epl text-white" },
     { id: "laliga", label: "ลาลีกา", active: "bg-liga text-white" },
-    { id: "transfer", label: "🔄 ซื้อขาย", active: "bg-sky-600 text-white" },
-    { id: "fav", label: "⭐ ทีมโปรด", active: "bg-amber-500 text-white" },
-    { id: "saved", label: "🔖 บันทึก", active: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" },
+    { id: "transfer", label: "ซื้อขาย", icon: "transfer", active: "bg-sky-600 text-white" },
+    { id: "fav", label: "ทีมโปรด", icon: "star", active: "bg-amber-500 text-white" },
+    { id: "saved", label: "บันทึก", icon: "bookmark", active: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" },
   ];
 
   const pickMobile = (v: MobileView) => {
@@ -217,47 +272,100 @@ export default function NewsApp() {
   };
 
   const iconBtn =
-    "shrink-0 rounded-full border border-zinc-200 px-3 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
+    "shrink-0 items-center gap-1.5 rounded-full border border-zinc-200 p-3 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
 
   return (
     <div className="min-h-screen pb-16 lg:pb-0">
       {/* ---------- header ---------- */}
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/85">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:gap-3">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">⚽</span>
+          <div className={`items-center gap-2 ${searchOpen || q ? "hidden sm:flex" : "flex"}`}>
+            <Icon name="ball" className="h-7 w-7 text-pitch-ink" />
             <div className="leading-tight">
-              <h1 className="whitespace-nowrap text-lg font-bold">บอลเดลี่</h1>
-              <p className="hidden text-xs text-zinc-500 sm:block">EPL & LaLiga · อัปเดตอัตโนมัติ</p>
+              <h1 className="whitespace-nowrap text-[22px] font-bold leading-tight">บอลเดลี่</h1>
+              <p className="hidden whitespace-nowrap text-xs text-zinc-500 lg:block dark:text-zinc-400">EPL & LaLiga · อัปเดตอัตโนมัติ</p>
             </div>
           </div>
-          <div className="relative ml-auto w-full min-w-0 max-w-xs">
+          <div className={`relative ml-auto w-full min-w-0 sm:block sm:max-w-xs ${searchOpen || q ? "block" : "hidden"}`}>
             <input
               value={q}
+              ref={searchRef}
               onChange={(e) => setQ(e.target.value)}
               placeholder="ค้นหาข่าว เช่น Arsenal, เรอัล…"
-              className="w-full rounded-full border border-zinc-200 bg-zinc-50 px-4 py-2 pr-8 text-sm outline-none focus:border-pitch focus:ring-2 focus:ring-pitch/20 dark:border-zinc-700 dark:bg-zinc-900"
+              aria-label="ค้นหาข่าว"
+              className="w-full rounded-full border border-zinc-200 bg-zinc-50 px-4 py-2 pr-8 text-sm outline-none placeholder:text-zinc-500 dark:placeholder:text-zinc-400 focus:border-pitch focus:ring-2 focus:ring-pitch/20 dark:border-zinc-700 dark:bg-zinc-900"
             />
             {q && (
-              <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600" aria-label="ล้างคำค้น">
-                ✕
+              <button onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200" aria-label="ล้างคำค้น">
+                <Icon name="x" />
               </button>
             )}
           </div>
-          <button onClick={() => setShowFav(true)} className={iconBtn} title="เลือกทีมโปรด">
-            ⭐<span className="ml-1 hidden sm:inline">ทีมโปรด</span>
+          {searchOpen || q ? (
+            <button
+              onClick={() => (setQ(""), setSearchOpen(false))}
+              className="shrink-0 rounded-full px-2 py-2 text-sm font-medium text-zinc-600 sm:hidden dark:text-zinc-300"
+            >
+              ยกเลิก
+            </button>
+          ) : (
+            <button onClick={() => setSearchOpen(true)} className={`${iconBtn} ml-auto inline-flex sm:hidden`} aria-label="ค้นหาข่าว">
+              <Icon name="search" />
+            </button>
+          )}
+          <button
+            onClick={() => setShowFav(true)}
+            className={`${iconBtn} sm:px-3.5 ${searchOpen || q ? "hidden sm:inline-flex" : "inline-flex"}`}
+            title="เลือกทีมโปรด"
+            aria-label="เลือกทีมโปรด"
+          >
+            <Icon name="star" className="h-4 w-4 text-amber-500" />
+            <span className="hidden sm:inline">ทีมโปรด</span>
           </button>
           <button
             onClick={toggleNotify}
-            className={`${iconBtn} ${notify ? "border-pitch bg-pitch/10" : ""}`}
+            className={`${iconBtn} hidden sm:inline-flex ${notify ? "border-pitch bg-pitch/10 text-pitch-ink" : ""}`}
             title={notify ? "ปิดการแจ้งเตือน" : "เปิดการแจ้งเตือนข่าว/ประตูของทีมโปรด"}
             aria-label="การแจ้งเตือน"
           >
-            {notify ? "🔔" : "🔕"}
+            <Icon name={notify ? "bell" : "bellOff"} />
           </button>
-          <button onClick={toggleDark} className={iconBtn} aria-label="สลับโหมดมืด">
-            {dark ? "☀️" : "🌙"}
+          <button onClick={toggleDark} className={`${iconBtn} hidden sm:inline-flex`} aria-label="สลับโหมดมืด">
+            <Icon name={dark ? "sun" : "moon"} />
           </button>
+          <div ref={menuRef} className={`relative sm:hidden ${searchOpen || q ? "hidden" : ""}`}>
+            <button
+              onClick={() => setMenuOpen((o) => !o)}
+              className={`${iconBtn} inline-flex`}
+              aria-label="ตั้งค่า"
+              aria-expanded={menuOpen}
+              aria-haspopup="true"
+            >
+              <Icon name="more" />
+            </button>
+            {menuOpen && (
+              <div className="absolute right-0 top-full z-40 mt-2 w-64 overflow-hidden rounded-xl border border-zinc-200 bg-white text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+                <button
+                  onClick={toggleNotify}
+                  aria-pressed={notify}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800"
+                >
+                  <Icon name={notify ? "bell" : "bellOff"} className="h-5 w-5 text-zinc-500 dark:text-zinc-400" />
+                  <span className="flex-1">แจ้งเตือนข่าวและประตูของทีมโปรด</span>
+                  <span className={`text-xs font-semibold ${notify ? "text-pitch-ink" : "text-zinc-500 dark:text-zinc-400"}`}>{notify ? "เปิด" : "ปิด"}</span>
+                </button>
+                <button
+                  onClick={toggleDark}
+                  aria-pressed={dark}
+                  className="flex w-full items-center gap-3 border-t border-zinc-100 px-4 py-3 text-left hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800"
+                >
+                  <Icon name={dark ? "moon" : "sun"} className="h-5 w-5 text-zinc-500 dark:text-zinc-400" />
+                  <span className="flex-1">โหมดมืด</span>
+                  <span className={`text-xs font-semibold ${dark ? "text-pitch-ink" : "text-zinc-500 dark:text-zinc-400"}`}>{dark ? "เปิด" : "ปิด"}</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
         <LiveTicker />
       </header>
@@ -265,20 +373,34 @@ export default function NewsApp() {
       <main className="mx-auto grid max-w-6xl gap-6 px-4 py-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         {/* ---------- news column ---------- */}
         <section className={`min-w-0 ${mobileView === "news" ? "" : "hidden lg:block"}`}>
-          {(tab === "all" || tab === "fav") && <FavNextMatches favorites={favorites} />}
+          {(tab === "all" || tab === "fav") && !q && (
+            <>
+              <MyTeam favorites={favorites} items={items} onOpen={markRead} onPickTeam={() => setShowFav(true)} />
+              <ResultsStrip exclude={favorites} onMore={() => pickMobile("matches")} />
+            </>
+          )}
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
-            <div className="no-scrollbar flex min-w-0 max-w-full gap-1 overflow-x-auto">
+            <div
+              ref={tabsRef}
+              className={`no-scrollbar flex min-w-0 max-w-full gap-1 overflow-x-auto ${
+                tabsMore ? "[mask-image:linear-gradient(to_right,black_80%,transparent)]" : ""
+              }`}
+              role="group"
+              aria-label="หมวดข่าว"
+            >
               {tabs.map((t) => (
                 <button
                   key={t.id}
                   onClick={() => setTab(t.id)}
+                  aria-pressed={tab === t.id}
                   className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
                     tab === t.id
                       ? t.active
                       : "bg-white text-zinc-600 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800"
                   }`}
                 >
+                  {t.icon && <Icon name={t.icon} className="-ml-0.5 mr-1 inline h-3.5 w-3.5 align-[-2px]" />}
                   {t.label}
                   <span className="ml-1.5 text-xs opacity-60">{counts[t.id]}</span>
                 </button>
@@ -302,13 +424,31 @@ export default function NewsApp() {
             </div>
           </div>
 
+          <p className="sr-only" aria-live="polite">
+            {newCount > 0 ? `มีข่าวใหม่ ${newCount} ข่าว` : ""}
+          </p>
           {newCount > 0 && (
             <button
               onClick={showPending}
               className="sticky top-[72px] z-20 mb-3 w-full rounded-xl bg-pitch py-2.5 text-sm font-semibold text-white shadow-lg transition hover:brightness-110"
             >
-              ↑ มีข่าวใหม่ {newCount} ข่าว · กดเพื่อดู
+              <Icon name="arrowUp" className="mr-1.5 inline h-4 w-4 align-[-3px]" />
+              มีข่าวใหม่ {newCount} ข่าว · กดเพื่อดู
             </button>
+          )}
+
+          {notice && (
+            <div role="status" className="mb-3 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+              <p className="flex-1">{notice}</p>
+              <button onClick={() => setNotice(null)} className="shrink-0 font-semibold underline" aria-label="ปิดข้อความ">
+                ปิด
+              </button>
+            </div>
+          )}
+          {status === "ok" && pollFails >= 3 && (
+            <p role="status" className="mb-3 rounded-xl bg-zinc-100 px-3 py-2 text-sm text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+              เช็กข่าวใหม่ไม่ได้มา {pollFails} นาทีแล้ว อาจเพราะเน็ตหลุด ข่าวที่เห็นอัปเดตล่าสุด {fetchedAt && timeAgo(fetchedAt, now)} · จะลองต่อเองทุก 1 นาที
+            </p>
           )}
 
           {status === "loading" && tab !== "saved" && (
@@ -319,29 +459,49 @@ export default function NewsApp() {
             </div>
           )}
           {status === "error" && tab !== "saved" && (
-            <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
-              โหลดข่าวไม่สำเร็จ ลองรีเฟรชหน้าอีกครั้ง
+            <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800 dark:bg-red-950/40 dark:text-red-200">
+              <p className="font-semibold">โหลดข่าวไม่สำเร็จ</p>
+              <p className="mt-0.5">เชื่อมต่อเซิร์ฟเวอร์ของเว็บไม่ได้ เช็กว่าเน็ตยังต่ออยู่ แล้วลองอีกครั้ง</p>
+              <button
+                onClick={() => (setStatus("loading"), load(true))}
+                className="mt-3 rounded-full bg-red-700 px-4 py-1.5 text-sm font-semibold text-white hover:bg-red-800"
+              >
+                ลองอีกครั้ง
+              </button>
             </div>
           )}
 
           {(status === "ok" || tab === "saved") && filtered.length === 0 && (
-            <div className="rounded-xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:border-zinc-700">
+            <div className="rounded-xl border border-dashed border-zinc-300 p-8 text-center text-sm text-zinc-500 dark:text-zinc-400 dark:border-zinc-700">
               {tab === "fav" && favorites.length === 0 ? (
                 <>
                   ยังไม่ได้เลือกทีมโปรด{" "}
-                  <button onClick={() => setShowFav(true)} className="font-semibold text-pitch underline">
+                  <button onClick={() => setShowFav(true)} className="font-semibold text-pitch-ink underline">
                     เลือกเลย
                   </button>
                 </>
               ) : tab === "saved" && saved.length === 0 ? (
-                "ยังไม่มีข่าวที่บันทึกไว้ กด 🔖 ที่มุมการ์ดข่าวเพื่อเก็บไว้อ่านทีหลัง"
+                "ยังไม่มีข่าวที่บันทึกไว้ กด “บันทึก” ใต้ข่าวเพื่อเก็บไว้อ่านทีหลัง"
+              ) : activeFilters.length > 0 ? (
+                <>
+                  <p>ไม่มีข่าวที่ตรงกับ {activeFilters.join(" · ")}</p>
+                  <button onClick={clearFilters} className="mt-3 rounded-full border border-zinc-300 px-4 py-1.5 font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800">
+                    ล้างตัวกรอง
+                  </button>
+                </>
               ) : (
-                "ไม่พบข่าวที่ตรงกับตัวกรอง"
+                <>
+                  ยังไม่มีข่าวในหมวดนี้ช่วง 7 วันที่ผ่านมา{" "}
+                  <button onClick={() => setTab("all")} className="font-semibold text-pitch-ink underline">
+                    ดูข่าวทั้งหมด
+                  </button>
+                </>
               )}
             </div>
           )}
 
-          <div className="space-y-3">
+          <h2 className="sr-only">ข่าว</h2>
+          <div className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white empty:hidden dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
             {filtered.slice(0, limit).map((a) => (
               <ArticleCard
                 key={a.id}
@@ -367,7 +527,7 @@ export default function NewsApp() {
           )}
 
           {sources.length > 0 && (
-            <footer className="mt-8 border-t border-zinc-200 pt-4 text-xs text-zinc-500 dark:border-zinc-800">
+            <footer className="mt-8 border-t border-zinc-200 pt-4 text-xs text-zinc-500 dark:text-zinc-400 dark:border-zinc-800">
               <p className="mb-1">
                 ยังไม่ได้อ่าน {unread} ข่าว · อัปเดตล่าสุด {fetchedAt && timeAgo(fetchedAt, now)} · เช็กข่าวใหม่ทุก 1 นาที ·
                 กดที่ข่าวเพื่ออ่านฉบับเต็มที่เว็บต้นทาง
@@ -382,8 +542,9 @@ export default function NewsApp() {
               </p>
               <p className="flex flex-wrap gap-x-3 gap-y-1">
                 {sources.map((s, i) => (
-                  <span key={i} title={s.error}>
-                    {s.ok ? "✅" : "⚠️"} {s.name} ({s.count})
+                  <span key={i} title={s.error} className="inline-flex items-center gap-1">
+                    <Icon name={s.ok ? "check" : "alert"} className={`h-3.5 w-3.5 ${s.ok ? "text-pitch-ink" : "text-amber-600"}`} />
+                    {s.name} ({s.count}){!s.ok && <span className="sr-only"> โหลดไม่สำเร็จ</span>}
                   </span>
                 ))}
               </p>
@@ -392,7 +553,13 @@ export default function NewsApp() {
         </section>
 
         {/* ---------- sidebar ---------- */}
-        <aside className={`${mobileView === "news" ? "hidden lg:block" : ""} lg:sticky lg:top-[80px] lg:max-h-[calc(100vh-100px)] lg:self-start lg:overflow-y-auto`}>
+        <aside
+          aria-labelledby="side-heading"
+          className={`${mobileView === "news" ? "hidden lg:block" : ""} lg:sticky lg:top-[80px] lg:max-h-[calc(100vh-100px)] lg:self-start lg:overflow-y-auto`}
+        >
+          <h2 id="side-heading" className="sr-only">
+            ผลบอลและตารางคะแนน
+          </h2>
           <div className="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
             <div className="mb-4 hidden gap-4 border-b border-zinc-200 lg:flex dark:border-zinc-800">
               {([
@@ -402,7 +569,8 @@ export default function NewsApp() {
                 <button
                   key={id}
                   onClick={() => setSide(id)}
-                  className={`-mb-px border-b-2 pb-2 text-sm font-semibold ${side === id ? "border-pitch text-pitch" : "border-transparent text-zinc-500"}`}
+                  aria-pressed={side === id}
+                  className={`-mb-px border-b-2 pb-2 text-sm font-semibold ${side === id ? "border-pitch-ink text-pitch-ink" : "border-transparent text-zinc-500 dark:text-zinc-400"}`}
                 >
                   {label}
                 </button>
@@ -416,19 +584,20 @@ export default function NewsApp() {
       {/* ---------- mobile bottom nav ---------- */}
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-zinc-200 bg-white/95 backdrop-blur lg:hidden dark:border-zinc-800 dark:bg-zinc-950/95">
         {([
-          ["news", "📰", "ข่าว"],
-          ["matches", "⏱️", "ผลบอล"],
-          ["table", "🏆", "ตาราง"],
+          ["news", "news", "ข่าว"],
+          ["matches", "clock", "ผลบอล"],
+          ["table", "trophy", "ตาราง"],
         ] as const).map(([id, icon, label]) => (
           <button
             key={id}
             onClick={() => pickMobile(id)}
-            className={`relative flex flex-col items-center py-2 text-xs ${mobileView === id ? "font-semibold text-pitch" : "text-zinc-500"}`}
+            aria-pressed={mobileView === id}
+            className={`relative flex flex-col items-center py-2 text-xs ${mobileView === id ? "font-semibold text-pitch-ink" : "text-zinc-500 dark:text-zinc-400"}`}
           >
-            <span className="text-lg">{icon}</span>
+            <Icon name={icon} className="mb-0.5 h-5 w-5" />
             {label}
             {id === "news" && newCount > 0 && (
-              <span className="absolute right-1/4 top-1 rounded-full bg-red-600 px-1.5 text-[10px] text-white">{newCount}</span>
+              <span className="absolute right-1/4 top-1 rounded-full bg-red-600 px-1.5 text-[11px] leading-4 text-white">{newCount}</span>
             )}
           </button>
         ))}
@@ -449,20 +618,32 @@ export function FavoritesDialog({
   onClose: () => void;
 }) {
   const favSet = new Set(favorites);
+  // A native modal <dialog>: traps focus, closes on Esc, and returns focus to the opener.
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+    // The dialog unmounts on close, so hand focus back to whatever opened it.
+    return () => opener?.focus();
+  }, []);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
-      <div
-        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl dark:bg-zinc-900"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <dialog
+      ref={ref}
+      aria-labelledby="fav-title"
+      onCancel={(e) => (e.preventDefault(), onClose())}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      className="m-0 mt-auto max-h-[85vh] w-full max-w-none overflow-y-auto rounded-t-2xl bg-white p-0 text-zinc-900 backdrop:bg-black/40 sm:m-auto sm:max-w-lg sm:rounded-2xl dark:bg-zinc-900 dark:text-zinc-100"
+    >
+      <div className="p-5">
         <div className="mb-4 flex items-center">
-          <h2 className="text-lg font-bold">⭐ เลือกทีมโปรด</h2>
-          <button onClick={onClose} className="ml-auto rounded-full px-2 text-zinc-400 hover:text-zinc-700" aria-label="ปิด">
-            ✕
+          <h2 id="fav-title" className="text-lg font-bold">เลือกทีมโปรด</h2>
+          <button onClick={onClose} className="ml-auto rounded-full px-2 text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200" aria-label="ปิด">
+            <Icon name="x" className="h-5 w-5" />
           </button>
         </div>
-        <p className="mb-4 text-sm text-zinc-500">
-          ข่าวของทีมที่เลือกจะมีกรอบสีทอง อยู่ในแท็บ “ทีมโปรด” มีนับถอยหลังแมตช์ถัดไป และแจ้งเตือนได้ (บันทึกไว้ในเบราว์เซอร์นี้)
+        <p className="mb-4 text-sm text-zinc-500 dark:text-zinc-400">
+          ผลบอลและข่าวของทีมที่เลือกจะขึ้นบนสุดของหน้าแรก ข่าวของทีมจะมีพื้นสีเหลืองอ่อนและอยู่ในแท็บ “ทีมโปรด” และเปิดแจ้งเตือนได้ (บันทึกไว้ในเบราว์เซอร์นี้)
         </p>
         {(["epl", "laliga"] as League[]).map((l) => (
           <div key={l} className="mb-4">
@@ -474,13 +655,14 @@ export function FavoritesDialog({
                   <button
                     key={t.id}
                     onClick={() => setFavorites(on ? favorites.filter((f) => f !== t.id) : [...favorites, t.id])}
+                    aria-pressed={on}
                     className={`rounded-full border px-3 py-1 text-sm transition ${
                       on
                         ? "border-amber-400 bg-amber-50 font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-200"
                         : "border-zinc-200 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
                     }`}
                   >
-                    {on ? "★ " : ""}
+                    {on && <Icon name="star" filled className="-ml-0.5 mr-1 inline h-3.5 w-3.5 align-[-2px] text-amber-500" />}
                     {t.name}
                   </button>
                 );
@@ -492,6 +674,6 @@ export function FavoritesDialog({
           เสร็จ
         </button>
       </div>
-    </div>
+    </dialog>
   );
 }

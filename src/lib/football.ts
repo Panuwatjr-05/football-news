@@ -74,7 +74,15 @@ export async function getMatches(): Promise<Match[]> {
 /** All of a team's matches (any competition) from 60 days ago to 60 days ahead. */
 export async function getTeamMatches(fdId: number): Promise<Match[]> {
   const path = `/teams/${fdId}/matches?dateFrom=${bkkDate(-60)}&dateTo=${bkkDate(60)}`;
-  const data = await fd<{ matches: FdMatch[] }>(path, 10 * 60_000);
+  // Refresh every minute around a match (from 30 min before kick-off until 3 h after,
+  // which covers extra time and penalties in cup ties). Otherwise every 10 minutes.
+  const hit = cache.get(path)?.data as { matches: FdMatch[] } | undefined;
+  const now = Date.now();
+  const busy = hit?.matches.some((m) => {
+    const t = new Date(m.utcDate).getTime();
+    return now > t - 30 * 60_000 && now < t + 3 * 3_600_000;
+  });
+  const data = await fd<{ matches: FdMatch[] }>(path, busy ? 60_000 : 10 * 60_000);
   return data.matches.map(toMatch).sort((a, b) => a.utcDate.localeCompare(b.utcDate));
 }
 
