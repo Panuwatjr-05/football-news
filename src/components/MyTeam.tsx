@@ -66,7 +66,7 @@ function resultFor(m: Match, fdId: number): Result | null {
   return mine > theirs ? "W" : mine < theirs ? "L" : "D";
 }
 const RESULT: Record<Result, { label: string; cls: string }> = {
-  W: { label: "ชนะ", cls: "bg-emerald-700 text-white" },
+  W: { label: "ชนะ", cls: "bg-pitch text-white" },
   D: { label: "เสมอ", cls: "bg-zinc-600 text-white" },
   L: { label: "แพ้", cls: "bg-red-600 text-white" },
 };
@@ -98,13 +98,13 @@ function Scoreboard({ focus, team, now }: { focus: Focus; team: Team; now: numbe
           <>
             <span className="text-3xl font-bold tabular-nums sm:text-4xl">{bkkTime(m.utcDate)}</span>
             <span className="text-sm text-zinc-600 dark:text-zinc-400">{dayLabel(bkkDay(m.utcDate))}</span>
-            <span className="rounded-full bg-pitch/10 px-2.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+            <span className="rounded-full bg-pitch/10 px-2.5 text-xs font-semibold text-pitch-ink">
               {countdown(at(m) - now)}
             </span>
           </>
         ) : (
           <>
-            <span className="text-4xl font-bold tabular-nums tracking-tight sm:text-5xl">
+            <span className="text-4xl font-bold tabular-nums tracking-tight sm:text-5xl" aria-live={kind === "live" ? "polite" : undefined}>
               {m.homeScore ?? 0}
               <span className="mx-1 font-normal text-zinc-400">–</span>
               {m.awayScore ?? 0}
@@ -233,7 +233,7 @@ export default function MyTeam({
     >
       <div className="flex items-center gap-2 px-4 pt-3 pb-2 sm:px-5">
         <h2 id="my-team" className="font-bold">
-          <Link href={`/team/${team.id}`} className="hover:text-pitch">
+          <Link href={`/team/${team.id}`} className="hover:text-pitch-ink">
             {team.name}
           </Link>
         </h2>
@@ -258,7 +258,7 @@ export default function MyTeam({
             {focus.next.home.id === team.fdId ? focus.next.away.name : focus.next.home.name}
           </span>
           <span className="text-zinc-500 dark:text-zinc-400">{when(focus.next)}</span>
-          <span className="ml-auto text-xs font-semibold text-emerald-800 dark:text-emerald-300">{countdown(at(focus.next) - now)}</span>
+          <span className="ml-auto text-xs font-semibold text-pitch-ink">{countdown(at(focus.next) - now)}</span>
         </Link>
       )}
 
@@ -305,7 +305,7 @@ export function ResultsStrip({ exclude, onMore }: { exclude: string[]; onMore: (
             {isLive(m) && <span className="font-bold text-red-600 dark:text-red-400">LIVE</span>}
           </button>
         ))}
-        <button onClick={onMore} className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+        <button onClick={onMore} className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold text-pitch-ink">
           ผลบอลทั้งหมด
         </button>
       </div>

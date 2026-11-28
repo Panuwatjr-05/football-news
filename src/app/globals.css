@@ -14,7 +14,18 @@
   --color-epl-soft: #ede4f5;
   --color-liga: #e0301e;
   --color-liga-soft: #fde7e4;
-  --color-pitch: #0f9d58;
+  /* Fills that carry white text: same in both themes (white on it is 5.4:1). */
+  --color-pitch: #0b7a45;
+  /* Green and red as text colours, tuned per theme to stay above 4.5:1. */
+  --color-pitch-ink: var(--pitch-ink);
+  --color-liga-ink: #b8200f;
+}
+
+:root {
+  --pitch-ink: #0b7a45;
+}
+.dark {
+  --pitch-ink: #3ddc84;
 }
 
 html {

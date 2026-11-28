@@ -8,6 +8,7 @@ import { TEAM_BY_ID } from "@/lib/teams";
 import type { ApiError, Article, Match, NewsResponse } from "@/lib/types";
 import ArticleCard, { LeagueChip } from "./ArticleCard";
 import { countdown, LiveTicker } from "./LiveBits";
+import { Icon } from "./Icon";
 import { Crest, Err, Loading, NoKey, TeamName } from "./SidePanels";
 
 type Result = "W" | "D" | "L";
@@ -20,9 +21,9 @@ function resultFor(m: Match, fdId: number): Result | null {
 }
 
 const RESULT_STYLE: Record<Result, string> = {
-  W: "bg-emerald-500 text-white",
-  D: "bg-zinc-400 text-white",
-  L: "bg-red-500 text-white",
+  W: "bg-pitch text-white",
+  D: "bg-zinc-600 text-white",
+  L: "bg-red-600 text-white",
 };
 const RESULT_TH: Record<Result, string> = { W: "ชนะ", D: "เสมอ", L: "แพ้" };
 
@@ -32,7 +33,7 @@ function MatchRow({ m, fdId, now }: { m: Match; fdId: number; now: number }) {
   const showScore = m.homeScore !== null && m.awayScore !== null;
   return (
     <li className={`px-3 py-2.5 text-sm ${live ? "bg-red-50/60 dark:bg-red-950/20" : ""}`}>
-      <div className="mb-1 flex items-center gap-2 text-xs text-zinc-500">
+      <div className="mb-1 flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
         <span className="truncate">{m.competition}</span>
         <span className="ml-auto shrink-0">
           {dayLabel(bkkDay(m.utcDate))} {bkkTime(m.utcDate)}
@@ -58,7 +59,7 @@ function MatchRow({ m, fdId, now }: { m: Match; fdId: number; now: number }) {
         )}
         {live && <span className="shrink-0 text-xs font-bold text-red-600">LIVE</span>}
         {isUpcoming(m) && (
-          <span className="shrink-0 text-xs font-semibold text-pitch">{countdown(new Date(m.utcDate).getTime() - now)}</span>
+          <span className="shrink-0 text-xs font-semibold text-pitch-ink">{countdown(new Date(m.utcDate).getTime() - now)}</span>
         )}
       </div>
     </li>
@@ -74,11 +75,14 @@ export default function TeamPage({ id }: { id: string }) {
   const [readIds, setReadIds] = useStored<string[]>("read", []);
   const [saved, setSaved] = useStored<Article[]>("saved", []);
 
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     fetch(`/api/team/${id}`)
       .then((r) => r.json())
       .then((d) => setMatches("error" in d ? d : d.matches))
       .catch(() => setMatches({ error: "upstream" }));
+  }, [id, attempt]);
+  useEffect(() => {
     fetch("/api/news")
       .then((r) => r.json())
       .then((d: NewsResponse) => setNews(d.items.filter((a) => a.teams.includes(id))))
@@ -99,30 +103,36 @@ export default function TeamPage({ id }: { id: string }) {
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/85 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/85">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <Link href="/" className="rounded-full px-2 py-1 text-sm text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800">
-            ← กลับหน้าข่าว
+          <Link href="/" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800">
+            <Icon name="arrowLeft" />
+            กลับหน้าข่าว
           </Link>
-          <span className="ml-auto text-sm font-bold">⚽ บอลเดลี่</span>
+          <span className="ml-auto inline-flex items-center gap-1.5 text-sm font-bold">
+            <Icon name="ball" className="h-5 w-5 text-pitch-ink" />
+            บอลเดลี่
+          </span>
         </div>
         <LiveTicker />
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6">
         {/* team header */}
-        <div className="mb-6 flex items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900">
           {crest ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={crest} alt="" className="h-16 w-16 object-contain" />
           ) : (
-            <div className="flex h-16 w-16 items-center justify-center text-4xl">⚽</div>
+            <div className="flex h-16 w-16 items-center justify-center text-zinc-300 dark:text-zinc-600">
+              <Icon name="ball" className="h-12 w-12" />
+            </div>
           )}
           <div className="min-w-0 flex-1">
             <div className="mb-1">
               <LeagueChip league={team.league} />
             </div>
-            <h1 className="truncate text-2xl font-bold">{team.name}</h1>
+            <h1 className="text-2xl font-bold text-balance break-words">{team.name}</h1>
             {form.length > 0 && (
-              <div className="mt-1.5 flex items-center gap-1 text-xs text-zinc-500">
+              <div className="mt-1.5 flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
                 ฟอร์ม 5 นัด
                 {form.map((r, i) => (
                   <span key={i} className={`flex h-5 w-5 items-center justify-center rounded text-xs font-bold ${RESULT_STYLE[r]}`}>
@@ -134,28 +144,29 @@ export default function TeamPage({ id }: { id: string }) {
           </div>
           <button
             onClick={() => setFavorites(fav ? favorites.filter((f) => f !== id) : [...favorites, id])}
-            className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold transition ${
+            className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-full border px-4 py-2 text-sm font-semibold transition sm:w-auto ${
               fav
                 ? "border-amber-400 bg-amber-50 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200"
                 : "border-zinc-200 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
             }`}
           >
-            {fav ? "★ ทีมโปรด" : "☆ เพิ่มเป็นทีมโปรด"}
+            <Icon name="star" filled={fav} className={`h-4 w-4 ${fav ? "text-amber-500" : ""}`} />
+            {fav ? "ทีมโปรด" : "เพิ่มเป็นทีมโปรด"}
           </button>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           {/* news */}
           <section>
-            <h2 className="mb-3 font-bold">📰 ข่าวล่าสุด {news && <span className="text-sm font-normal text-zinc-500">({news.length})</span>}</h2>
+            <h2 className="mb-3 font-bold">ข่าวล่าสุด {news && <span className="text-sm font-normal text-zinc-500 dark:text-zinc-400">({news.length})</span>}</h2>
             {!news ? (
               <Loading />
             ) : news.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700">
+              <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:text-zinc-400 dark:border-zinc-700">
                 ยังไม่มีข่าวของทีมนี้ในช่วง 7 วัน
               </p>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white empty:hidden dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
                 {news.map((a) => (
                   <ArticleCard
                     key={a.id}
@@ -176,15 +187,15 @@ export default function TeamPage({ id }: { id: string }) {
           {/* fixtures & results */}
           <aside className="space-y-6">
             {matches && !Array.isArray(matches) ? (
-              matches.error === "no_key" ? <NoKey /> : <Err msg={matches.message} />
+              matches.error === "no_key" ? <NoKey /> : <Err msg={matches.message} onRetry={() => (setMatches(null), setAttempt((n) => n + 1))} />
             ) : !matches ? (
               <Loading />
             ) : (
               <>
                 <div>
-                  <h2 className="mb-2 font-bold">📅 โปรแกรมถัดไป</h2>
+                  <h2 className="mb-2 font-bold">โปรแกรมถัดไป</h2>
                   {upcoming.length === 0 ? (
-                    <p className="text-sm text-zinc-500">ยังไม่มีโปรแกรมใน 60 วันข้างหน้า</p>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">ยังไม่มีโปรแกรมใน 60 วันข้างหน้า</p>
                   ) : (
                     <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
                       {upcoming.map((m) => (
@@ -194,9 +205,9 @@ export default function TeamPage({ id }: { id: string }) {
                   )}
                 </div>
                 <div>
-                  <h2 className="mb-2 font-bold">🏁 ผล 5 นัดล่าสุด</h2>
+                  <h2 className="mb-2 font-bold">ผล 5 นัดล่าสุด</h2>
                   {recent.length === 0 ? (
-                    <p className="text-sm text-zinc-500">ยังไม่มีผลการแข่งขันใน 60 วันที่ผ่านมา</p>
+                    <p className="text-sm text-zinc-500 dark:text-zinc-400">ยังไม่มีผลการแข่งขันใน 60 วันที่ผ่านมา</p>
                   ) : (
                     <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">
                       {recent.map((m) => (

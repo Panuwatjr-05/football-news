@@ -18,7 +18,7 @@ export const TEAMS: Team[] = [
   { id: "arsenal", fdId: 57, name: "Arsenal", league: "epl", en: ["Arsenal", "Gunners"], th: ["อาร์เซนอล", "ปืนใหญ่", "ปืนโต"] },
   { id: "villa", fdId: 58, name: "Aston Villa", league: "epl", en: ["Aston Villa", "Villa"], th: ["แอสตัน วิลล่า", "วิลล่า"] },
   { id: "bournemouth", fdId: 1044, name: "Bournemouth", league: "epl", en: ["Bournemouth"], th: ["บอร์นมัธ"] },
-  { id: "brentford", fdId: 402, name: "Brentford", league: "epl", en: ["Brentford"], th: ["เบรนท์ฟอร์ด"] },
+  { id: "brentford", fdId: 402, name: "Brentford", league: "epl", en: ["Brentford"], th: ["เบรนท์ฟอร์ด", "เบรนต์ฟอร์ด"] },
   { id: "brighton", fdId: 397, name: "Brighton", league: "epl", en: ["Brighton"], th: ["ไบรท์ตัน"] },
   { id: "chelsea", fdId: 61, name: "Chelsea", league: "epl", en: ["Chelsea"], th: ["เชลซี", "สิงห์บลู"] },
   { id: "palace", fdId: 354, name: "Crystal Palace", league: "epl", en: ["Crystal Palace", "Palace"], th: ["คริสตัล พาเลซ", "พาเลซ"] },

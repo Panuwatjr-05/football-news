@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "./Icon";
 import Link from "next/link";
 import { useState } from "react";
 import { timeAgo } from "@/lib/format";
@@ -33,7 +34,7 @@ export function LeagueChip({ league }: { league: Article["league"] }) {
   return league === "epl" ? (
     <span className="rounded bg-epl-soft px-1.5 text-xs font-semibold text-epl dark:bg-epl dark:text-white">EPL</span>
   ) : (
-    <span className="rounded bg-liga-soft px-1.5 text-xs font-semibold text-liga dark:bg-liga dark:text-white">LaLiga</span>
+    <span className="rounded bg-liga-soft px-1.5 text-xs font-semibold text-liga-ink dark:bg-liga dark:text-white">LaLiga</span>
   );
 }
 
@@ -55,14 +56,14 @@ function Cover({ a }: { a: Article }) {
   return (
     <div
       className={`relative flex h-full w-full flex-col items-center justify-center gap-1 overflow-hidden px-2 text-center text-white ${
-        a.league === "epl" ? "bg-gradient-to-br from-epl to-[#7a2d9e]" : "bg-gradient-to-br from-liga to-[#f39200]"
+        a.league === "epl" ? "bg-gradient-to-br from-epl to-[#7a2d9e]" : "bg-gradient-to-br from-[#a3190c] to-liga"
       }`}
     >
-      <span className="pointer-events-none absolute -bottom-4 -right-3 text-6xl opacity-15">⚽</span>
-      <span className="text-[11px] font-semibold uppercase tracking-widest opacity-75">
+      <Icon name="ball" className="pointer-events-none absolute -bottom-5 -right-4 h-20 w-20 opacity-15" />
+      <span className="hidden text-[11px] font-semibold uppercase tracking-widest text-white sm:block">
         {a.league === "epl" ? "Premier League" : "LaLiga"}
       </span>
-      <span className="line-clamp-2 text-sm font-bold leading-tight sm:text-base">{a.source}</span>
+      <span className="line-clamp-3 text-xs font-bold leading-tight sm:text-base">{a.source}</span>
     </div>
   );
 }
@@ -76,6 +77,19 @@ export interface CardState {
   onToggleSave?: (a: Article) => void;
 }
 
+const LEAGUE = {
+  epl: { name: "พรีเมียร์ลีก", dot: "bg-epl dark:bg-[#a67bd0]" },
+  laliga: { name: "ลาลีกา", dot: "bg-liga" },
+} as const;
+
+/** At most one badge, in order of urgency. */
+function badge(a: Article, isNew?: boolean) {
+  if (a.breaking) return { label: "ด่วน", cls: "bg-red-600 text-white" };
+  if (isNew) return { label: "ใหม่", cls: "bg-pitch text-white" };
+  if (a.transfer) return { label: "ซื้อขาย", cls: "bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200" };
+  return null;
+}
+
 export default function ArticleCard({
   a,
   now,
@@ -86,45 +100,42 @@ export default function ArticleCard({
   onOpen,
   onToggleSave,
 }: { a: Article; now: number } & CardState) {
-  // The title link is stretched over the whole card (after:absolute inset-0);
-  // the bookmark, team chips and related-source links sit above it with z-10.
+  // One row of a list, not a card of its own. The title link is stretched over the
+  // whole row (after:absolute inset-0); team links, related sources and the save
+  // button sit above it with z-10.
+  const b = badge(a, isNew);
+  const teams = a.teams.map((t) => TEAM_BY_ID[t]).filter(Boolean).slice(0, 3);
   return (
     <article
       lang={a.lang}
-      className={`group relative flex gap-3 rounded-xl border bg-white p-3 transition hover:shadow-md sm:gap-4 dark:bg-zinc-900 ${
-        favorite
-          ? "border-amber-300 dark:border-amber-500/60"
-          : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
+      className={`group relative flex gap-3 px-3 py-3.5 transition-colors sm:gap-4 sm:px-4 ${
+        favorite ? "bg-amber-50/70 hover:bg-amber-50 dark:bg-amber-400/[0.06] dark:hover:bg-amber-400/10" : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
       }`}
     >
       <div
-        className={`relative h-20 w-28 shrink-0 overflow-hidden rounded-lg bg-zinc-100 sm:h-24 sm:w-40 dark:bg-zinc-800 ${
+        className={`relative order-last h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-zinc-100 sm:order-first sm:h-24 sm:w-40 dark:bg-zinc-800 ${
           read ? "opacity-50" : ""
         }`}
       >
         <Cover a={a} />
       </div>
 
-      <div className="min-w-0 flex-1 pr-7">
-        <div className="mb-1 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-          {a.breaking && <span className="rounded bg-red-600 px-1.5 text-xs font-bold text-white">🔴 ด่วน</span>}
-          {isNew && <span className="rounded bg-pitch px-1.5 text-xs font-bold text-white">ใหม่</span>}
-          {a.transfer && (
-            <span className="rounded bg-sky-100 px-1.5 text-xs font-semibold text-sky-700 dark:bg-sky-900/50 dark:text-sky-300">
-              🔄 ซื้อขาย
-            </span>
-          )}
-          <LeagueChip league={a.league} />
-          <span className="font-medium text-zinc-700 dark:text-zinc-300">{a.source}</span>
-          <span>·</span>
-          <time dateTime={a.publishedAt}>{timeAgo(a.publishedAt, now)}</time>
-          <span className="rounded border border-zinc-200 px-1 text-[11px] uppercase leading-normal dark:border-zinc-700">{a.lang}</span>
-          {read && <span>· อ่านแล้ว</span>}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <div className="mb-1 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+          {b && <span className={`shrink-0 rounded px-1.5 font-semibold ${b.cls}`}>{b.label}</span>}
+          <span className={`h-2 w-2 shrink-0 rounded-full ${LEAGUE[a.league].dot}`} title={LEAGUE[a.league].name} aria-hidden />
+          <span className="sr-only">{LEAGUE[a.league].name}</span>
+          <span className="truncate font-medium text-zinc-700 dark:text-zinc-300">{a.source}</span>
+          <span aria-hidden>·</span>
+          <time dateTime={a.publishedAt} className="shrink-0">
+            {timeAgo(a.publishedAt, now)}
+          </time>
+          {read && <span className="sr-only">อ่านแล้ว</span>}
         </div>
 
         <h3
-          className={`line-clamp-3 font-semibold leading-[1.35] text-pretty group-hover:text-pitch th:leading-[1.55] sm:line-clamp-2 sm:text-[17px] ${
-            read ? "text-zinc-500 dark:text-zinc-500" : ""
+          className={`line-clamp-3 font-semibold leading-[1.35] text-pretty group-hover:text-pitch-ink th:leading-[1.55] sm:line-clamp-2 sm:text-[17px] ${
+            read ? "text-zinc-500 dark:text-zinc-400" : ""
           }`}
         >
           <a
@@ -135,60 +146,58 @@ export default function ArticleCard({
             onAuxClick={() => onOpen?.(a)}
             className="after:absolute after:inset-0 after:content-['']"
           >
-            {favorite && <span className="mr-1">⭐</span>}
             {keepNamesTogether(a.title, a.lang)}
           </a>
         </h3>
 
         {a.summary && !read && (
-          <p className="mt-1 hidden text-[15px] leading-[1.55] text-pretty text-zinc-600 th:leading-[1.7] sm:line-clamp-2 dark:text-zinc-400">
+          <p className="mt-1 line-clamp-2 text-sm leading-[1.5] text-pretty text-zinc-600 th:leading-[1.65] sm:text-[15px] dark:text-zinc-400">
             {keepNamesTogether(a.summary, a.lang)}
           </p>
         )}
 
-        {(a.teams.length > 0 || a.related.length > 0) && (
-          <div className="relative z-10 mt-1.5 flex flex-wrap items-center gap-1">
-            {a.teams.slice(0, 4).map((t) =>
-              TEAM_BY_ID[t] ? (
-                <Link
-                  key={t}
-                  href={`/team/${t}`}
-                  className="rounded-full bg-zinc-100 px-2 text-xs text-zinc-600 hover:bg-pitch hover:text-white dark:bg-zinc-800 dark:text-zinc-400"
-                >
-                  {TEAM_BY_ID[t].name}
-                </Link>
-              ) : null,
-            )}
-            {a.related.length > 0 && (
-              <details className="text-xs text-zinc-500">
-                <summary className="cursor-pointer list-none rounded-full border border-zinc-200 px-2 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">
-                  📰 +{a.related.length} แหล่งข่าว
-                </summary>
-                <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
-                  {a.related.map((r) => (
-                    <a key={r.url} href={r.url} target="_blank" rel="noopener noreferrer" className="text-pitch hover:underline">
-                      {r.source}
-                    </a>
-                  ))}
-                </div>
-              </details>
-            )}
-          </div>
-        )}
+        <div className="relative z-10 mt-auto flex flex-wrap items-center gap-x-1.5 pt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+          {teams.map((t, i) => (
+            <span key={t.id} className="flex items-center gap-1.5">
+              {i > 0 && <span aria-hidden>·</span>}
+              <Link href={`/team/${t.id}`} className="hover:text-zinc-900 hover:underline dark:hover:text-white">
+                {t.name}
+              </Link>
+            </span>
+          ))}
+          {a.related.length > 0 && (
+            <details className="group/rel">
+              <summary className="cursor-pointer list-none hover:text-zinc-900 hover:underline dark:hover:text-white">
+                {teams.length > 0 && <span aria-hidden className="mr-1.5">·</span>}+{a.related.length} แหล่งข่าว
+              </summary>
+              <div className="mt-1 flex flex-wrap gap-x-2 gap-y-0.5">
+                {a.related.map((r) => (
+                  <a
+                    key={r.url}
+                    href={r.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-emerald-800 hover:underline dark:text-emerald-300"
+                  >
+                    {r.source}
+                  </a>
+                ))}
+              </div>
+            </details>
+          )}
+          {onToggleSave && (
+            <button
+              onClick={() => onToggleSave(a)}
+              className={`-my-1 ml-auto rounded-full px-2 py-1 font-medium transition hover:bg-zinc-100 dark:hover:bg-zinc-800 ${
+                saved ? "text-pitch-ink" : ""
+              }`}
+              aria-pressed={saved}
+            >
+              {saved ? "บันทึกแล้ว" : "บันทึก"}
+            </button>
+          )}
+        </div>
       </div>
-
-      {onToggleSave && (
-        <button
-          onClick={() => onToggleSave(a)}
-          className={`absolute right-2 top-2 z-10 rounded-full p-1.5 text-base leading-none transition hover:bg-zinc-100 dark:hover:bg-zinc-800 ${
-            saved ? "" : "opacity-40 grayscale hover:opacity-100 hover:grayscale-0"
-          }`}
-          aria-label={saved ? "เอาออกจากที่บันทึก" : "บันทึกไว้อ่านภายหลัง"}
-          title={saved ? "เอาออกจากที่บันทึก" : "บันทึกไว้อ่านภายหลัง"}
-        >
-          🔖
-        </button>
-      )}
     </article>
   );
 }

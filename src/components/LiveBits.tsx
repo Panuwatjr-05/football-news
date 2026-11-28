@@ -30,7 +30,7 @@ export function LiveTicker() {
           LIVE
         </span>
         {live.map((m) => (
-          <span key={m.id} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/15 px-3 py-0.5">
+          <span key={m.id} className="flex shrink-0 items-center gap-1.5 rounded-full bg-black/20 px-3 py-0.5">
             <Crest src={m.home.crest} />
             {m.home.name}
             <b className="px-1 tabular-nums">{score(m)}</b>
