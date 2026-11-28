@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import Parser from "rss-parser";
 import { clusterArticles } from "./cluster";
+import { hasDb, syncArticles, type StoredArticle } from "./db";
 import { detectLeague, detectTeams } from "./teams";
 import type { Article, Lang, League, NewsResponse, SourceStatus } from "./types";
 
@@ -36,7 +37,8 @@ export const FEEDS: Feed[] = [
   { name: "Google News", url: gnews("ลาลีกา"), lang: "th", league: "laliga", google: true },
 ];
 
-const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // keep the last 7 days (La Liga feeds update slowly)
+const MAX_AGE_DAYS = 7;
+const MAX_AGE_MS = MAX_AGE_DAYS * 24 * 60 * 60 * 1000; // keep the last 7 days (La Liga feeds update slowly)
 const BREAKING_WINDOW_MS = 6 * 60 * 60 * 1000;
 const CACHE_TTL_MS = 90 * 1000;
 
@@ -165,9 +167,8 @@ async function buildNews(): Promise<NewsResponse> {
   const now = Date.now();
   const results = await Promise.allSettled<Parser.Output<Item>>(FEEDS.map((f) => parser.parseURL(f.url)));
 
-  const sources: SourceStatus[] = [];
-  const byUrl = new Map<string, Article>();
-  const seenTitles = new Set<string>();
+  const status: { label: string; error?: string }[] = [];
+  const fresh = new Map<string, StoredArticle>();
 
   results.forEach((res, i) => {
     const feed = FEEDS[i];
@@ -182,21 +183,48 @@ async function buildNews(): Promise<NewsResponse> {
       error = String(res.reason?.message ?? res.reason);
       feedItems = lastGood.get(feed.url) ?? [];
     }
-    let count = 0;
     for (const item of feedItems) {
       const a = toArticle(feed, item, now);
-      if (!a) continue;
-      const key = normTitle(a.title);
-      if (byUrl.has(a.url) || seenTitles.has(key)) continue;
-      byUrl.set(a.url, a);
-      seenTitles.add(key);
-      count++;
+      if (a && !fresh.has(a.id)) fresh.set(a.id, { ...a, feed: label });
     }
-    sources.push({ name: label, ok: !error, count, error });
+    status.push({ label, error });
   });
 
-  const items = [...byUrl.values()].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+  // Look up covers before saving, so stored stories keep them.
+  await addMissingImages([...fresh.values()]);
+
+  // With a database, the list is everything seen in the last 7 days, not just
+  // what the feeds still carry. If the database is down, use the feeds alone.
+  let pool = [...fresh.values()];
+  if (hasDb()) {
+    try {
+      const stored = await syncArticles(pool, MAX_AGE_DAYS);
+      const byId = new Map(stored.map((a) => [a.id, a]));
+      for (const a of pool) byId.set(a.id, a);
+      pool = [...byId.values()];
+    } catch (e) {
+      console.error("news db:", (e as Error).message);
+    }
+  }
+
+  // One copy per story: prefer one with a cover, then the publisher's own link over Google News.
+  const isGoogle = (a: StoredArticle) => a.url.includes("news.google.com");
+  pool.sort((a, b) => Number(!!b.image) - Number(!!a.image) || Number(isGoogle(a)) - Number(isGoogle(b)));
+  const seenTitles = new Set<string>();
+  const counts = new Map<string, number>();
+  const items: Article[] = [];
+  for (const { feed, ...a } of pool) {
+    const key = normTitle(a.title);
+    if (seenTitles.has(key)) continue;
+    seenTitles.add(key);
+    counts.set(feed, (counts.get(feed) ?? 0) + 1);
+    const published = new Date(a.publishedAt).getTime();
+    items.push({ ...a, breaking: now - published < BREAKING_WINDOW_MS && BREAKING_RE.test(a.title), related: [] });
+  }
+  items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   await addMissingImages(items);
+
+  const sources: SourceStatus[] = status.map(({ label, error }) => ({ name: label, ok: !error, count: counts.get(label) ?? 0, error }));
   return { items: clusterArticles(items), sources, fetchedAt: new Date(now).toISOString() };
 }
 
@@ -224,7 +252,7 @@ async function fetchOgImage(url: string): Promise<string | null> {
   }
 }
 
-async function addMissingImages(items: Article[]) {
+async function addMissingImages(items: { url: string; image?: string }[]) {
   // Google News links need JavaScript to reach the publisher, so they're skipped
   // (those stories show a placeholder instead).
   const todo = items.filter((a) => !a.image && !a.url.includes("news.google.com"));
