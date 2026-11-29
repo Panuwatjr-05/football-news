@@ -16,10 +16,15 @@ interface Feed {
   requireFootball?: boolean;
   /** Google News: titles end with " - <publisher>" and have no useful summary. */
   google?: boolean;
+  /** Search for stories carrying Fabrizio Romano's reports (X doesn't offer a free way to read his posts). */
+  romano?: boolean;
 }
 
 const gnews = (q: string) =>
   `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=th&gl=TH&ceid=TH:th`;
+
+const gnewsEn = (q: string) =>
+  `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-GB&gl=GB&ceid=GB:en`;
 
 export const FEEDS: Feed[] = [
   { name: "BBC Sport", url: "https://feeds.bbci.co.uk/sport/football/premier-league/rss.xml", lang: "en", league: "epl" },
@@ -35,12 +40,16 @@ export const FEEDS: Feed[] = [
   // Listed last so that when a story is in both, the direct feed (which has an image) wins.
   { name: "Google News", url: gnews("พรีเมียร์ลีก"), lang: "th", league: "epl", google: true },
   { name: "Google News", url: gnews("ลาลีกา"), lang: "th", league: "laliga", google: true },
+  { name: "Google News", url: gnewsEn('"Fabrizio Romano" when:3d'), lang: "en", google: true, romano: true },
+  { name: "Google News", url: gnews("ฟาบริซิโอ โรมาโน"), lang: "th", google: true, romano: true },
 ];
 
 const MAX_AGE_DAYS = 7;
 const MAX_AGE_MS = MAX_AGE_DAYS * 24 * 60 * 60 * 1000; // keep the last 7 days (La Liga feeds update slowly)
 const BREAKING_WINDOW_MS = 6 * 60 * 60 * 1000;
 const CACHE_TTL_MS = 90 * 1000;
+
+const ROMANO_RE = /fabrizio romano|\bromano\b|here we go|โรมาโน/i;
 
 const FOOTBALL_RE = /ฟุตบอล|บอล|นักเตะ|แข้ง|กุนซือ|ประตู|ลีก|ดาวยิง|football|soccer/i;
 
@@ -128,6 +137,8 @@ function toArticle(feed: Feed, item: Item, now: number): Article | null {
 
   const text = `${title} ${summary}`;
   if (feed.requireFootball && !FOOTBALL_RE.test(text)) return null;
+  // The English Romano search also returns foreign-language outlets: keep titles that read as English.
+  if (feed.romano && feed.lang === "en" && !/\b(the|to|of|in|on|for|and|with|as|after|from|is|has|will)\b/i.test(title)) return null;
   const teams = detectTeams(text);
   let league = feed.league;
   // A league feed (esp. Google News search) can carry stories about the other
@@ -156,6 +167,7 @@ function toArticle(feed: Feed, item: Item, now: number): Article | null {
     breaking: now - published < BREAKING_WINDOW_MS && BREAKING_RE.test(title),
     // Title only: summaries mention "deal"/"bid" in all sorts of contexts.
     transfer: TRANSFER_RE.test(title),
+    romano: !!feed.romano || ROMANO_RE.test(text),
     related: [],
   };
 }
@@ -172,7 +184,11 @@ async function buildNews(): Promise<NewsResponse> {
 
   results.forEach((res, i) => {
     const feed = FEEDS[i];
-    const label = feed.league ? `${feed.name} (${feed.league === "epl" ? "EPL" : "LaLiga"})` : feed.name;
+    const label = feed.romano
+      ? `Fabrizio Romano (${feed.lang.toUpperCase()})`
+      : feed.league
+        ? `${feed.name} (${feed.league === "epl" ? "EPL" : "LaLiga"})`
+        : feed.name;
     let error: string | undefined;
     let feedItems: Item[];
     if (res.status === "fulfilled") {
@@ -210,6 +226,8 @@ async function buildNews(): Promise<NewsResponse> {
   // One copy per story: prefer one with a cover, then the publisher's own link over Google News.
   const isGoogle = (a: StoredArticle) => a.url.includes("news.google.com");
   pool.sort((a, b) => Number(!!b.image) - Number(!!a.image) || Number(isGoogle(a)) - Number(isGoogle(b)));
+  // A story found by the Romano search keeps that mark even when another feed's copy wins.
+  const romanoTitles = new Set(pool.filter((a) => a.feed.startsWith("Fabrizio Romano")).map((a) => normTitle(a.title)));
   const seenTitles = new Set<string>();
   const counts = new Map<string, number>();
   const items: Article[] = [];
@@ -219,7 +237,12 @@ async function buildNews(): Promise<NewsResponse> {
     seenTitles.add(key);
     counts.set(feed, (counts.get(feed) ?? 0) + 1);
     const published = new Date(a.publishedAt).getTime();
-    items.push({ ...a, breaking: now - published < BREAKING_WINDOW_MS && BREAKING_RE.test(a.title), related: [] });
+    items.push({
+      ...a,
+      breaking: now - published < BREAKING_WINDOW_MS && BREAKING_RE.test(a.title),
+      romano: romanoTitles.has(key) || ROMANO_RE.test(`${a.title} ${a.summary}`),
+      related: [],
+    });
   }
   items.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
   await addMissingImages(items);

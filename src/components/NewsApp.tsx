@@ -13,7 +13,7 @@ import { LiveTicker } from "./LiveBits";
 import MyTeam, { ResultsStrip } from "./MyTeam";
 import { MatchesPanel, StandingsPanel } from "./SidePanels";
 
-type Tab = "all" | League | "transfer" | "fav" | "saved";
+type Tab = "all" | League | "transfer" | "romano" | "fav" | "saved";
 type LangFilter = "all" | "th" | "en";
 type Side = "matches" | "table";
 type MobileView = "news" | Side;
@@ -236,7 +236,7 @@ export default function NewsApp() {
   const savedPool = useMemo(() => saved.filter((a) => matchesFilters(a, true)), [saved, matchesFilters]);
   const inTab = useCallback(
     (a: Article, t: Tab) =>
-      t === "epl" || t === "laliga" ? a.league === t : t === "transfer" ? a.transfer : t === "fav" ? a.teams.some((x) => favSet.has(x)) : true,
+      t === "epl" || t === "laliga" ? a.league === t : t === "transfer" ? a.transfer : t === "romano" ? !!a.romano : t === "fav" ? a.teams.some((x) => favSet.has(x)) : true,
     [favSet],
   );
   const filtered = useMemo(
@@ -245,7 +245,7 @@ export default function NewsApp() {
   );
   const counts = useMemo(() => {
     const c = { saved: savedPool.length } as Record<Tab, number>;
-    for (const t of ["all", "epl", "laliga", "transfer", "fav"] as Tab[]) c[t] = pool.filter((a) => inTab(a, t)).length;
+    for (const t of ["all", "epl", "laliga", "transfer", "romano", "fav"] as Tab[]) c[t] = pool.filter((a) => inTab(a, t)).length;
     return c;
   }, [pool, savedPool, inTab]);
   const activeFilters = [q.trim() && `คำค้น “${q.trim()}”`, lang !== "all" && (lang === "th" ? "เฉพาะข่าวไทย" : "เฉพาะข่าวอังกฤษ"), tab !== "saved" && hideRead && "ซ่อนที่อ่านแล้ว"].filter(
@@ -264,6 +264,7 @@ export default function NewsApp() {
     { id: "epl", label: "พรีเมียร์ลีก", active: "bg-epl text-white" },
     { id: "laliga", label: "ลาลีกา", active: "bg-liga text-white" },
     { id: "transfer", label: "ซื้อขาย", icon: "transfer", active: "bg-sky-600 text-white" },
+    { id: "romano", label: "Fabrizio Romano", active: "bg-emerald-600 text-white" },
     { id: "fav", label: "ทีมโปรด", icon: "star", active: "bg-amber-500 text-white" },
     { id: "saved", label: "บันทึก", icon: "bookmark", active: "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900" },
   ];
@@ -432,6 +433,33 @@ export default function NewsApp() {
               </select>
             </div>
           </div>
+
+          {tab === "romano" && (
+            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-black text-white" aria-hidden>
+                FR
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-bold" lang="en">
+                  Fabrizio Romano <span className="font-semibold text-emerald-600 dark:text-emerald-400">“Here we go!”</span>
+                </p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  ข่าวตลาดซื้อขายวงในจากโรมาโน รวบรวมจากสื่อที่อ้างอิงเขา (X ไม่เปิดให้ดึงโพสต์ฟรี)
+                </p>
+              </div>
+              <a
+                href="https://x.com/FabrizioRomano"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex basis-full items-center justify-center gap-1.5 rounded-full bg-black px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-zinc-800 sm:basis-auto dark:bg-white dark:text-black dark:hover:bg-zinc-200"
+              >
+                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="currentColor" aria-hidden>
+                  <path d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77L17.75 3Zm-1.08 16.2h1.7L7.4 4.73H5.58L16.67 19.2Z" />
+                </svg>
+                ดูโพสต์บน X
+              </a>
+            </div>
+          )}
 
           <p className="sr-only" aria-live="polite">
             {newCount > 0 ? `มีข่าวใหม่ ${newCount} ข่าว` : ""}

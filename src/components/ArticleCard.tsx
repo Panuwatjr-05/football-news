@@ -86,6 +86,7 @@ const LEAGUE = {
 /** At most one badge, in order of urgency. */
 function badge(a: Article, isNew?: boolean) {
   if (a.breaking) return { label: "ด่วน", cls: "bg-red-600 text-white" };
+  if (/here we go/i.test(a.title)) return { label: "Here we go!", cls: "bg-emerald-600 text-white" };
   if (isNew) return { label: "ใหม่", cls: "bg-pitch text-white" };
   if (a.transfer) return { label: "ซื้อขาย", cls: "bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200" };
   return null;

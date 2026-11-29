@@ -88,6 +88,8 @@ export function clusterArticles(items: Article[]): Article[] {
       breaking: members.some((m) => m.breaking),
       // Lead's own flag only: one loosely-matched member shouldn't relabel the story.
       transfer: lead.transfer,
+      // Lead only too: groups are loose, and a Romano line in one member doesn't make the story his.
+      romano: lead.romano,
       related,
     };
   });

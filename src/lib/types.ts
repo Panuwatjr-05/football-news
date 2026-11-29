@@ -15,6 +15,8 @@ export interface Article {
   breaking: boolean;
   /** Transfer-market story (signings, loans, contract talks). */
   transfer: boolean;
+  /** Reports Fabrizio Romano's news (his name or "here we go" in the story, or from the Romano search). */
+  romano?: boolean;
   /** Other outlets that ran the same story. */
   related: { source: string; url: string }[];
 }
