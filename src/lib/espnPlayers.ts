@@ -1,6 +1,7 @@
 import "server-only";
 import { readCache, writeCache } from "./db";
-import type { CareerSeason, League, PlayerProfile, PlayerSeason, PlayerTrait } from "./types";
+import { getPlayerLines, type PlayerLine } from "./espn";
+import type { CareerSeason, League, PlayerMatch, PlayerProfile, PlayerSeason, PlayerTrait } from "./types";
 
 // Player bios and season stats from ESPN's team rosters (no key, no rate limit we
 // have hit). A whole league's rosters also let us rank a player against everyone
@@ -315,6 +316,107 @@ export async function getCareer(espnId: string): Promise<CareerSeason[]> {
     seasons.sort((a, b) => a.year - b.year || lastYear(a.teamId) - lastYear(b.teamId));
     await writeCache(key, seasons);
     return seasons;
+  } catch (e) {
+    if (hit) return hit.data;
+    throw e;
+  }
+}
+
+// ---------- match log ----------
+
+interface EspnGameLog {
+  names?: string[];
+  events?: Record<
+    string,
+    {
+      id: string;
+      gameDate: string;
+      homeTeamId: string;
+      homeTeamScore: string;
+      awayTeamScore: string;
+      gameResult?: string;
+      team?: { id: string };
+      opponent?: { displayName?: string; logo?: string };
+    }
+  >;
+  seasonTypes?: { categories?: { events?: { eventId: string; stats: string[] }[] }[] }[];
+}
+
+const GAMELOG = (id: string, slug: string) => `https://site.web.api.espn.com/apis/common/v3/sports/soccer/athletes/${id}/gamelog?league=${slug}`;
+
+/** Lines of a finished match, kept in the shared cache: they never change. */
+async function linesOf(slug: string, eventId: string): Promise<Record<string, PlayerLine>> {
+  const key = `espn:lines:${eventId}`;
+  const hit = await readCache<Record<string, PlayerLine>>(key);
+  if (hit) return hit.data;
+  // One retry: a burst of summary requests now and then has one time out.
+  const lines = await getPlayerLines(slug, eventId).catch(() => getPlayerLines(slug, eventId));
+  if (Object.keys(lines).length) await writeCache(key, lines);
+  return lines;
+}
+
+async function logOf(espnId: string, slug: string, comp: PlayerMatch["comp"]): Promise<PlayerMatch[]> {
+  const j = await json<EspnGameLog>(GAMELOG(espnId, slug));
+  const names = j.names ?? [];
+  const rows = (j.seasonTypes ?? []).flatMap((t) => t.categories ?? []).flatMap((c) => c.events ?? []);
+  const out = await Promise.all(
+    rows.map(async (row): Promise<PlayerMatch | null> => {
+      const e = j.events?.[row.eventId];
+      if (!e) return null;
+      const v = (n: string) => Number(row.stats[names.indexOf(n)] ?? 0) || 0;
+      const home = e.homeTeamId === e.team?.id;
+      const [hs, as] = [Number(e.homeTeamScore) || 0, Number(e.awayTeamScore) || 0];
+      const [gf, ga] = home ? [hs, as] : [as, hs];
+      const lines = await linesOf(slug, e.id).catch(() => null);
+      // The line-up says the player never came on (ESPN's game log sometimes lists unused substitutes).
+      if (lines && Object.keys(lines).length > 0 && !lines[espnId]) return null;
+      const line = lines?.[espnId] ?? null;
+      return {
+        id: e.id,
+        date: e.gameDate,
+        comp,
+        opponent: e.opponent?.displayName ?? "",
+        opponentLogo: e.opponent?.logo ?? null,
+        home,
+        goalsFor: gf,
+        goalsAgainst: ga,
+        result: gf > ga ? "W" : gf < ga ? "L" : "D",
+        starter: line?.starter ?? true,
+        minutes: line?.minutes ?? null,
+        rating: line?.rating ?? null,
+        goals: v("totalGoals"),
+        assists: v("goalAssists"),
+        shots: v("totalShots"),
+        shotsOnTarget: v("shotsOnTarget"),
+        fouls: v("foulsCommitted"),
+        fouled: v("foulsSuffered"),
+        offsides: v("offsides"),
+        yellow: v("yellowCards"),
+        red: v("redCards"),
+        saves: line?.saves ?? 0,
+        shotsFaced: line?.shotsFaced ?? 0,
+        conceded: line?.conceded ?? 0,
+      };
+    }),
+  );
+  return out.filter((m): m is PlayerMatch => m !== null);
+}
+
+/** Every league and Champions League match the player has played this season, newest first. Cached for an hour. */
+export async function getMatchLog(espnId: string, league: League): Promise<PlayerMatch[]> {
+  const key = `espn:log:${espnId}`;
+  const hit = await readCache<PlayerMatch[]>(key);
+  // A log with a match still missing its line-up is kept only briefly, so the gap fills soon.
+  const ttl = hit?.data.some((m) => m.minutes === null) ? 5 * 60_000 : 3_600_000;
+  if (hit && Date.now() - hit.ts < ttl) return hit.data;
+  try {
+    const [dom, ucl] = await Promise.all([
+      logOf(espnId, SLUG[league], "league"),
+      logOf(espnId, "uefa.champions", "ucl").catch(() => []),
+    ]);
+    const all = [...dom, ...ucl].sort((a, b) => b.date.localeCompare(a.date));
+    await writeCache(key, all);
+    return all;
   } catch (e) {
     if (hit) return hit.data;
     throw e;

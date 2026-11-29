@@ -115,6 +115,8 @@ export interface MatchEvent {
 }
 
 export interface LineupPlayer {
+  /** ESPN athlete id. */
+  espnId?: string;
   name: string;
   short: string;
   number: string;
@@ -224,4 +226,34 @@ export interface CareerSeason {
   starts: number;
   goals: number;
   assists: number;
+}
+
+/** One match a player played this season, from ESPN's game log and match summary. */
+export interface PlayerMatch {
+  id: string;
+  date: string;
+  comp: "league" | "ucl";
+  opponent: string;
+  opponentLogo: string | null;
+  home: boolean;
+  goalsFor: number;
+  goalsAgainst: number;
+  result: "W" | "D" | "L";
+  starter: boolean;
+  /** Approximate, from substitution times; null when the line-up wasn't available. */
+  minutes: number | null;
+  /** Our own 1–10 score (see rate() in espn.ts). */
+  rating: number | null;
+  goals: number;
+  assists: number;
+  shots: number;
+  shotsOnTarget: number;
+  fouls: number;
+  fouled: number;
+  offsides: number;
+  yellow: number;
+  red: number;
+  saves: number;
+  shotsFaced: number;
+  conceded: number;
 }

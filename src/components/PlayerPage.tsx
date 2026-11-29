@@ -5,8 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { ageOn, detectPlayers, footystatsUrl, PLAYER_BY_ID, PLAYERS, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
-import type { ApiError, Article, CareerSeason, NewsResponse, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
+import type { ApiError, Article, CareerSeason, NewsResponse, PlayerMatch, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
 import ArticleCard from "./ArticleCard";
+import PlayerSeasonPanel from "./PlayerSeasonPanel";
 import TransferChart from "./TransferChart";
 import { Icon } from "./Icon";
 import PageHeader, { HeaderLink } from "./PageHeader";
@@ -469,6 +470,7 @@ export default function PlayerPage({ id }: { id: string }) {
   const [saved, setSaved] = useStored<Article[]>("saved", []);
   const [attempt, setAttempt] = useState(0);
   const [career, setCareer] = useState<CareerSeason[] | null>(null);
+  const [matches, setMatches] = useState<PlayerMatch[] | null>(null);
 
   useEffect(() => {
     fetch(`/api/player/${id}`)
@@ -481,6 +483,12 @@ export default function PlayerPage({ id }: { id: string }) {
       .then((r) => r.json())
       .then((d: { seasons?: CareerSeason[] }) => setCareer(d.seasons ?? []))
       .catch(() => setCareer([]));
+  }, [id]);
+  useEffect(() => {
+    fetch(`/api/player/${id}/matches`)
+      .then((r) => r.json())
+      .then((d: { matches?: PlayerMatch[] }) => setMatches(d.matches ?? []))
+      .catch(() => setMatches([]));
   }, [id]);
   useEffect(() => {
     fetch("/api/news")
@@ -517,6 +525,10 @@ export default function PlayerPage({ id }: { id: string }) {
               <Loading />
             ) : "error" in stats ? (
               stats.error === "no_key" ? <NoKey /> : <Err msg={stats.message} onRetry={() => (setStats(null), setAttempt((n) => n + 1))} />
+            ) : profile && !matches ? (
+              <Loading />
+            ) : profile && matches && matches.length > 0 ? (
+              <PlayerSeasonPanel matches={matches} pos={player.pos} leagueName={LEAGUE_TH[player.league]} />
             ) : profile ? (
               <>
                 <SeasonCard title={`${player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"} ${seasonLabel(now)}`} pos={player.pos} s={profile.league} />

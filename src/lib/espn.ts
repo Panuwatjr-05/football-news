@@ -70,7 +70,7 @@ async function findEvent(m: Match, slug: string): Promise<string | null> {
 // ---------- the match summary ----------
 
 interface EspnStat { name: string; displayValue: string }
-interface EspnAthlete { displayName: string; shortName?: string }
+interface EspnAthlete { id?: string; displayName: string; shortName?: string }
 interface EspnRosterEntry {
   starter: boolean;
   jersey?: string;
@@ -195,6 +195,7 @@ function lineupOf(r: EspnRoster | undefined, subs: MatchEvent[], result: number)
     const subIn = subs.find((s) => s.player === name);
     const subOut = subs.find((s) => s.other === name);
     const base = {
+      espnId: p.athlete.id,
       name,
       short: p.athlete.shortName ?? name,
       number: p.jersey ?? "",
@@ -289,4 +290,56 @@ export function withEspnScore(m: Match, espn: MatchDetail["espn"]): Match {
   if (!espn?.score) return m;
   const status = espn.state === "post" ? "FINISHED" : espn.halftime ? "PAUSED" : espn.state === "in" ? "IN_PLAY" : m.status;
   return { ...m, status, homeScore: espn.score.home, awayScore: espn.score.away };
+}
+
+// ---------- one player's line in a finished match ----------
+
+export interface PlayerLine {
+  starter: boolean;
+  minutes: number;
+  rating: number | null;
+  saves: number;
+  conceded: number;
+  shotsFaced: number;
+}
+
+const minuteOf = (s: string | undefined) => {
+  const n = parseInt(s ?? "", 10);
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Minutes, rating and goalkeeping numbers for everyone who played in an ESPN
+ * event, keyed by ESPN athlete id. Finished matches don't change, so callers can keep this.
+ */
+export async function getPlayerLines(slug: string, eventId: string): Promise<Record<string, PlayerLine>> {
+  const s = await get<EspnSummary & { rosters?: { roster?: { athlete: EspnAthlete; stats?: { name: string; value: number }[] }[] }[] }>(
+    `${BASE}/${slug}/summary?event=${eventId}`,
+    30 * 60_000,
+  );
+  const comp = s.header?.competitions?.[0];
+  const homeName = (s.boxscore?.teams ?? []).find((t) => t.homeAway === "home")?.team.displayName ?? "";
+  const subs = (s.keyEvents ?? []).map((e) => eventOf(e, homeName)).filter((e): e is MatchEvent => e?.kind === "sub");
+  const score = (side: string) => Number(comp?.competitors?.find((c) => c.homeAway === side)?.score ?? 0);
+  const out: Record<string, PlayerLine> = {};
+  for (const side of ["home", "away"] as const) {
+    const r = s.rosters?.find((x) => x.homeAway === side);
+    const shotsFaced = new Map((r?.roster ?? []).map((p) => [p.athlete.id, p.stats?.find((x) => x.name === "shotsFaced")?.value ?? 0]));
+    const lineup = lineupOf(r, subs, Math.sign(score(side) - score(side === "home" ? "away" : "home")));
+    if (!lineup) continue;
+    for (const p of [...lineup.lines.flat(), ...lineup.bench]) {
+      if (!p.espnId || p.rating === null) continue;
+      const end = p.outAt !== undefined ? (minuteOf(p.outAt) ?? 90) : 90;
+      const start = p.starter ? 0 : (minuteOf(p.inAt) ?? 90);
+      out[p.espnId] = {
+        starter: p.starter,
+        minutes: Math.max(1, Math.min(end, 90) - Math.min(start, 89)),
+        rating: p.rating,
+        saves: p.saves,
+        conceded: p.conceded,
+        shotsFaced: shotsFaced.get(p.espnId) ?? 0,
+      };
+    }
+  }
+  return out;
 }
