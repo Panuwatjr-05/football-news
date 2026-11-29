@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ageOn, detectPlayers, footystatsUrl, PLAYER_BY_ID, PLAYERS, POSITION_TH, type Player, type Position } from "@/lib/players";
+import { ageOn, detectPlayers, footystatsUrl, PLAYER_BY_ID, PLAYERS, playerHref, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
 import type { ApiError, Article, CareerSeason, NewsResponse, PlayerMatch, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
@@ -119,13 +119,13 @@ function ScorerChart({ top, me, fdId, league }: { top: ScorerRow[]; me: ScorerRo
               title={`${r.player.name} (${r.team.name}): ${r.goals} ประตู จาก ${r.played} นัด`}
             >
               <span className={`text-right tabular-nums ${muted}`}>{r.rank}</span>
-              <span className="flex min-w-0 items-center gap-1.5">
+              <Link href={playerHref(r.player.id)} className="flex min-w-0 items-center gap-1.5 hover:underline">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 {r.team.crest && <img src={r.team.crest} alt="" className="h-4 w-4 shrink-0 object-contain" />}
                 <span className="truncate" lang="en">
                   {r.player.name}
                 </span>
-              </span>
+              </Link>
               <span className="h-2.5" aria-hidden>
                 <span
                   className={`block h-full rounded-r-sm ${mine ? GOAL_CLS : "bg-zinc-300 dark:bg-zinc-600"}`}
@@ -254,8 +254,16 @@ function Fact({ label, value, sub }: { label: string; value: React.ReactNode; su
   );
 }
 
+type Club = { id: string | null; fdId: number; name: string };
+
+/** The player's club: one of ours when we have it, else as football-data.org names it. */
+function clubOf(player: Player): Club {
+  const t = TEAM_BY_ID[player.team];
+  return t ? { id: t.id, fdId: t.fdId, name: t.name } : { id: null, fdId: player.club?.fdId ?? 0, name: player.club?.name ?? "" };
+}
+
 function Hero({ player, profile, shirt, now }: { player: Player; profile: PlayerProfile | null; shirt: number | string | null; now: number }) {
-  const team = TEAM_BY_ID[player.team];
+  const team = clubOf(player);
   const color = profile?.teamColor ?? null;
   const ink = color ? (lum(color) > 0.45 ? "#18181b" : "#ffffff") : undefined;
   const deep = footystatsUrl(player, profile?.country);
@@ -273,12 +281,16 @@ function Hero({ player, profile, shirt, now }: { player: Player; profile: Player
           <h1 id="player-name" className="text-2xl font-bold leading-tight text-balance sm:text-3xl" lang="en">
             {player.name}
           </h1>
-          <p className="mt-0.5 opacity-85">{player.nameTh}</p>
-          <Link href={`/team/${team.id}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-2 hover:underline">
-            {team.name}
-            <span className="opacity-70">·</span>
-            <span className="opacity-85">{player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"}</span>
-          </Link>
+          {player.nameTh !== player.name && <p className="mt-0.5 opacity-85">{player.nameTh}</p>}
+          {team.id ? (
+            <Link href={`/team/${team.id}`} className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold underline-offset-2 hover:underline">
+              <ClubLine name={team.name} league={player.league} />
+            </Link>
+          ) : (
+            <p className="mt-1 inline-flex items-center gap-1.5 text-sm font-semibold">
+              <ClubLine name={team.name} league={player.league} />
+            </p>
+          )}
         </div>
         {deep && (
           <a
@@ -331,6 +343,16 @@ function Hero({ player, profile, shirt, now }: { player: Player; profile: Player
         )}
       </div>
     </section>
+  );
+}
+
+function ClubLine({ name, league }: { name: string; league: Player["league"] }) {
+  return (
+    <>
+      {name}
+      <span className="opacity-70">·</span>
+      <span className="opacity-85">{league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"}</span>
+    </>
   );
 }
 
@@ -460,9 +482,17 @@ function Traits({ traits, vs }: { traits: PlayerTrait[]; vs: string }) {
   );
 }
 
-export default function PlayerPage({ id }: { id: string }) {
-  const player = PLAYER_BY_ID[id];
-  const team = TEAM_BY_ID[player.team];
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A story mentions the player: our keyword list for listed players, the name (or surname) for everyone else. */
+function mentions(player: Player, text: string) {
+  if (PLAYER_BY_ID[player.id]) return detectPlayers(text).includes(player.id);
+  return player.en.some((k) => new RegExp(`(^|[^\\p{L}])${escapeRe(k)}(?=[^\\p{L}]|$)`, "iu").test(text));
+}
+
+export default function PlayerPage({ player }: { player: Player }) {
+  const id = player.id;
+  const team = clubOf(player);
   const now = useNow();
   const [stats, setStats] = useState<PlayerStats | ApiError | null>(null);
   const [news, setNews] = useState<Article[] | null>(null);
@@ -493,21 +523,21 @@ export default function PlayerPage({ id }: { id: string }) {
   useEffect(() => {
     fetch("/api/news")
       .then((r) => r.json())
-      .then((d: NewsResponse) => setNews(d.items.filter((a) => detectPlayers(`${a.title} ${a.summary}`).includes(id))))
+      .then((d: NewsResponse) => setNews(d.items.filter((a) => mentions(player, `${a.title} ${a.summary}`))))
       .catch(() => setNews([]));
-  }, [id]);
+  }, [player]);
 
   const readSet = useMemo(() => new Set(readIds), [readIds]);
   const savedSet = useMemo(() => new Set(saved.map((a) => a.id)), [saved]);
   const data = stats && !("error" in stats) ? stats : null;
   const person = data?.person;
   const profile = data?.profile ?? null;
-  const teammates = PLAYERS.filter((p) => p.team === player.team && p.id !== id);
+  const teammates = player.team ? PLAYERS.filter((p) => p.team === player.team && p.id !== id) : [];
+  const nick = player.nameTh !== player.name ? player.nameTh.split(" ").at(-1) : player.name;
 
   return (
     <div className="min-h-screen">
-      <PageHeader>
-        <HeaderLink href="/players">นักเตะ</HeaderLink>
+      <PageHeader back={{ href: `/players?league=${player.league}`, label: "นักเตะ" }}>
         <HeaderLink href={`/table?league=${player.league}`}>
           <Icon name="trophy" />
           <span className="hidden sm:inline">ตารางคะแนน</span>
@@ -553,17 +583,22 @@ export default function PlayerPage({ id }: { id: string }) {
 
         {/* news */}
         <h2 className="mb-3 mt-8 text-lg font-bold">
-          ข่าวของ {player.nameTh.split(" ").at(-1)}
+          ข่าวของ {nick}
           {news && <span className="ml-2 text-sm font-normal text-zinc-500 dark:text-zinc-400">{news.length}</span>}
         </h2>
         {!news ? (
           <Loading />
         ) : news.length === 0 ? (
           <p className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-            ยังไม่มีข่าวที่พูดถึง{player.nameTh}ในช่วง 7 วัน ลองดู
-            <Link href={`/team/${team.id}`} className="font-semibold text-pitch-ink underline">
-              ข่าวของ {team.name}
-            </Link>
+            ยังไม่มีข่าวที่พูดถึง{player.nameTh}ในช่วง 7 วัน
+            {team.id && (
+              <>
+                {" "}ลองดู
+                <Link href={`/team/${team.id}`} className="font-semibold text-pitch-ink underline">
+                  ข่าวของ {team.name}
+                </Link>
+              </>
+            )}
           </p>
         ) : (
           <div className="divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">

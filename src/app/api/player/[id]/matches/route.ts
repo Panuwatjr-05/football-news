@@ -1,12 +1,12 @@
 import { getMatchLog, getPlayerProfile } from "@/lib/espnPlayers";
-import { PLAYER_BY_ID } from "@/lib/players";
+import { resolvePlayer } from "@/lib/playerLookup";
 
 export const dynamic = "force-dynamic";
 
 /** The player's matches this season (league and Champions League), newest first. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/player/[id]/matches">) {
   const { id } = await ctx.params;
-  const player = PLAYER_BY_ID[id];
+  const player = await resolvePlayer(id);
   if (!player) return Response.json({ error: "not_found" }, { status: 404 });
   try {
     const profile = await getPlayerProfile(player.league, player.name, player.en);

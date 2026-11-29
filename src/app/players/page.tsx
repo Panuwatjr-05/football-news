@@ -3,7 +3,7 @@ import Link from "next/link";
 import PageHeader, { HeaderLink } from "@/components/PageHeader";
 import { Err, NoKey } from "@/components/SidePanels";
 import { getScorers, NoKeyError } from "@/lib/football";
-import { PLAYER_BY_FD_ID, PLAYERS, POSITION_TH } from "@/lib/players";
+import { PLAYER_BY_FD_ID, playerHref, PLAYERS, POSITION_TH } from "@/lib/players";
 import { TEAM_BY_ID } from "@/lib/teams";
 import type { League, ScorerRow } from "@/lib/types";
 
@@ -102,13 +102,9 @@ export default async function PlayersRoute({ searchParams }: PageProps<"/players
                 const cls = "flex items-center gap-3 px-4 py-3";
                 return (
                   <li key={s.player.id} className="border-b border-zinc-100 sm:[&:nth-child(-n+10)]:border-r dark:border-zinc-800">
-                    {ours ? (
-                      <Link href={`/player/${ours.id}`} className={`${cls} hover:bg-zinc-50 dark:hover:bg-zinc-800/60`}>
-                        {body}
-                      </Link>
-                    ) : (
-                      <div className={cls}>{body}</div>
-                    )}
+                    <Link href={playerHref(s.player.id)} className={`${cls} hover:bg-zinc-50 dark:hover:bg-zinc-800/60`}>
+                      {body}
+                    </Link>
                   </li>
                 );
               })}

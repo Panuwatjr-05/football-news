@@ -1,4 +1,5 @@
-import type { League } from "./types";
+import { TEAM_BY_FD_ID } from "./teams";
+import type { League, ScorerRow } from "./types";
 
 export type Position = "GK" | "DF" | "MF" | "FW";
 export const POSITION_TH: Record<Position, string> = { GK: "ผู้รักษาประตู", DF: "กองหลัง", MF: "กองกลาง", FW: "กองหน้า" };
@@ -17,6 +18,8 @@ export interface Player {
   /** Keywords that tag a news story with this player. English matches whole words; Thai matches substrings. */
   en: string[];
   th: string[];
+  /** Players outside our list: their club as football-data.org names it (it may not be one of ours). */
+  club?: { fdId: number; name: string };
 }
 
 // Well-known players of the 2026–27 season, picked from the clubs' current squads.
@@ -62,6 +65,26 @@ export const PLAYERS: Player[] = [
 
 export const PLAYER_BY_ID = Object.fromEntries(PLAYERS.map((p) => [p.id, p])) as Record<string, Player>;
 export const PLAYER_BY_FD_ID = Object.fromEntries(PLAYERS.map((p) => [p.fdId, p])) as Record<number, Player>;
+
+/** Page slug for any football-data.org player: ours by name, everyone else as "fd-<id>". */
+export const playerHref = (fdId: number) => `/player/${PLAYER_BY_FD_ID[fdId]?.id ?? `fd-${fdId}`}`;
+
+/** A player from the scorers list who isn't in PLAYERS. */
+export function scorerPlayer(row: ScorerRow, league: League, pos: Position): Player {
+  const surname = row.player.name.split(" ").at(-1) ?? row.player.name;
+  return {
+    id: `fd-${row.player.id}`,
+    fdId: row.player.id,
+    name: row.player.name,
+    nameTh: row.player.name,
+    team: (row.team.id && TEAM_BY_FD_ID[row.team.id]?.id) || "",
+    league,
+    pos,
+    en: [row.player.name, ...(surname.length > 3 ? [surname] : [])],
+    th: [],
+    club: { fdId: row.team.id ?? 0, name: row.team.name },
+  };
+}
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const MATCHERS = PLAYERS.map((p) => ({

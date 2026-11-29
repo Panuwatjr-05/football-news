@@ -1,20 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import PlayerPageClient from "@/components/PlayerPageClient";
-import { PLAYER_BY_ID, PLAYERS } from "@/lib/players";
+import { resolvePlayer } from "@/lib/playerLookup";
 
-export function generateStaticParams() {
-  return PLAYERS.map((p) => ({ id: p.id }));
-}
+// Players outside our list are looked up in the scorers list when the page is asked for.
+export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: PageProps<"/player/[id]">): Promise<Metadata> {
-  const { id } = await params;
-  const p = PLAYER_BY_ID[id];
-  return { title: p ? `${p.name} · ${p.nameTh} · บอลเดลี่` : "นักเตะ · บอลเดลี่" };
+  const p = await resolvePlayer((await params).id).catch(() => null);
+  return { title: p ? (p.nameTh !== p.name ? `${p.name} · ${p.nameTh} · บอลเดลี่` : `${p.name} · บอลเดลี่`) : "นักเตะ · บอลเดลี่" };
 }
 
 export default async function PlayerRoute({ params }: PageProps<"/player/[id]">) {
-  const { id } = await params;
-  if (!PLAYER_BY_ID[id]) notFound();
-  return <PlayerPageClient id={id} />;
+  const player = await resolvePlayer((await params).id).catch(() => null);
+  if (!player) notFound();
+  return <PlayerPageClient player={player} />;
 }
