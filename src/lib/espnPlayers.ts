@@ -166,27 +166,49 @@ function find(list: RosterPlayer[], name: string, aliases: string[]): RosterPlay
 // ---------- traits ----------
 
 const per = (n: number, apps: number) => (apps ? n / apps : 0);
-const METRICS: Record<"outfield" | "keeper", { label: string; value: (s: PlayerSeason) => number | null; higher?: boolean }[]> = {
-  outfield: [
+type Metric = { label: string; value: (s: PlayerSeason) => number | null };
+const cards = (s: PlayerSeason) => -per(3 * s.yellow + 9 * s.red, s.apps);
+const METRICS: Record<Pos, Metric[]> = {
+  // Forwards: finishing and threat.
+  F: [
     { label: "ยิงประตู", value: (s) => per(s.goals, s.apps) },
     { label: "จังหวะยิง", value: (s) => per(s.shots, s.apps) },
     { label: "ยิงตรงกรอบ", value: (s) => (s.shots >= 5 ? s.shotsOnTarget / s.shots : null) },
     { label: "สร้างโอกาส", value: (s) => per(s.assists, s.apps) },
-    { label: "โดนฟาวล์", value: (s) => per(s.fouled, s.apps) },
-    { label: "วินัย", value: (s) => -per(s.fouls + 3 * s.yellow + 9 * s.red, s.apps) },
+    { label: "ดึงฟาวล์", value: (s) => per(s.fouled, s.apps) },
+    { label: "ตัวจริง", value: (s) => s.starts },
   ],
-  keeper: [
+  // Midfielders: creating, arriving in the box, carrying the ball.
+  M: [
+    { label: "สร้างโอกาส", value: (s) => per(s.assists, s.apps) },
+    { label: "ยิงประตู", value: (s) => per(s.goals, s.apps) },
+    { label: "จังหวะยิง", value: (s) => per(s.shots, s.apps) },
+    { label: "ดึงฟาวล์", value: (s) => per(s.fouled, s.apps) },
+    { label: "ฟาวล์น้อย", value: (s) => -per(s.fouls, s.apps) },
+    { label: "ตัวจริง", value: (s) => s.starts },
+  ],
+  // Defenders: goals against while on the pitch, discipline, being first choice, a threat going forward.
+  D: [
+    { label: "เสียประตูน้อย", value: (s) => -per(s.conceded, s.apps) },
+    { label: "ฟาวล์น้อย", value: (s) => -per(s.fouls, s.apps) },
+    { label: "โดนใบน้อย", value: cards },
+    { label: "ตัวจริง", value: (s) => s.starts },
+    { label: "เกมรุก", value: (s) => per(s.goals + s.assists, s.apps) },
+    { label: "ดึงฟาวล์", value: (s) => per(s.fouled, s.apps) },
+  ],
+  G: [
     { label: "เซฟต่อนัด", value: (s) => per(s.saves, s.apps) },
     { label: "% เซฟ", value: (s) => (s.shotsFaced >= 5 ? s.saves / s.shotsFaced : null) },
     { label: "เสียประตูน้อย", value: (s) => -per(s.conceded, s.apps) },
-    { label: "วินัย", value: (s) => -per(s.fouls + 3 * s.yellow + 9 * s.red, s.apps) },
+    { label: "ตัวจริง", value: (s) => s.starts },
+    { label: "โดนใบน้อย", value: cards },
   ],
 };
 
 /** Percentile (0–100) of the player against others in the same position with at least 3 games. */
 function traits(me: RosterPlayer, all: RosterPlayer[]): { group: number; traits: PlayerTrait[] } {
   const peers = all.filter((p) => p.pos === me.pos && p.season.apps >= 3);
-  const metrics = METRICS[me.pos === "G" ? "keeper" : "outfield"];
+  const metrics = METRICS[me.pos];
   const out = metrics.map((m) => {
     const mine = m.value(me.season);
     const values = peers.map((p) => m.value(p.season)).filter((v): v is number => v !== null);

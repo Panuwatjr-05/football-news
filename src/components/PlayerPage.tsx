@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ageOn, detectPlayers, PLAYER_BY_ID, PLAYERS, POSITION_TH, type Player, type Position } from "@/lib/players";
+import { ageOn, detectPlayers, footystatsUrl, PLAYER_BY_ID, PLAYERS, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
 import type { ApiError, Article, CareerSeason, NewsResponse, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
@@ -253,34 +253,11 @@ function Fact({ label, value, sub }: { label: string; value: React.ReactNode; su
   );
 }
 
-/** A small pitch, attacking upwards, with the player's zone marked. */
-function PositionPitch({ pos, label }: { pos: Position; label: string }) {
-  const y = { FW: 14, MF: 44, DF: 72, GK: 90 }[pos];
-  return (
-    <div>
-      <p className="text-sm font-semibold">ตำแหน่ง</p>
-      <p className={`text-sm ${muted}`}>{label}</p>
-      <div className="relative mx-auto mt-3 aspect-[3/4] w-full max-w-[120px] sm:max-w-[180px] overflow-hidden rounded-lg bg-zinc-100 dark:bg-zinc-800" aria-hidden>
-        <div className="absolute inset-2 rounded border border-zinc-300 dark:border-zinc-600" />
-        <div className="absolute inset-x-2 top-1/2 border-t border-zinc-300 dark:border-zinc-600" />
-        <div className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-zinc-300 dark:border-zinc-600" />
-        <div className="absolute left-1/2 top-2 h-7 w-1/2 -translate-x-1/2 border border-t-0 border-zinc-300 dark:border-zinc-600" />
-        <div className="absolute bottom-2 left-1/2 h-7 w-1/2 -translate-x-1/2 border border-b-0 border-zinc-300 dark:border-zinc-600" />
-        <span
-          className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full px-2.5 py-1 text-xs font-bold text-white shadow ${GOAL_CLS}`}
-          style={{ top: `${y}%` }}
-        >
-          {pos}
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function Hero({ player, profile, shirt, now }: { player: Player; profile: PlayerProfile | null; shirt: number | string | null; now: number }) {
   const team = TEAM_BY_ID[player.team];
   const color = profile?.teamColor ?? null;
   const ink = color ? (lum(color) > 0.45 ? "#18181b" : "#ffffff") : undefined;
+  const deep = footystatsUrl(player, profile?.country);
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="player-name">
       <div className={`flex items-center gap-4 px-5 py-5 sm:gap-5 ${color ? "" : "bg-zinc-900 text-white"}`} style={color ? { background: color, color: ink } : undefined}>
@@ -302,9 +279,20 @@ function Hero({ player, profile, shirt, now }: { player: Player; profile: Player
             <span className="opacity-85">{player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"}</span>
           </Link>
         </div>
+        {deep && (
+          <a
+            href={deep}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden shrink-0 items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-semibold text-zinc-900 shadow-sm hover:bg-zinc-100 sm:inline-flex"
+          >
+            สถิติเชิงลึก
+            <ExternalMark />
+          </a>
+        )}
       </div>
-      <div className="grid gap-6 p-5 sm:grid-cols-[minmax(0,1fr)_200px]">
-        <dl className="grid grid-cols-2 gap-x-6">
+      <div className="px-5 pb-2 pt-1">
+        <dl className="grid grid-cols-2 gap-x-6 sm:grid-cols-3">
           <Fact label="ส่วนสูง" value={profile?.heightCm ? `${profile.heightCm} ซม.` : "–"} />
           <Fact label="น้ำหนัก" value={profile?.weightKg ? `${profile.weightKg} กก.` : "–"} />
           <Fact
@@ -329,7 +317,17 @@ function Hero({ player, profile, shirt, now }: { player: Player; profile: Player
           />
           <Fact label="ตำแหน่ง" value={POSITION_TH[player.pos]} />
         </dl>
-        <PositionPitch pos={player.pos} label={POSITION_TH[player.pos]} />
+        {deep && (
+          <a
+            href={deep}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="my-3 flex items-center justify-center gap-1.5 rounded-full border border-zinc-200 py-2 text-sm font-semibold hover:bg-zinc-50 sm:hidden dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            ดูสถิติเชิงลึกที่ FootyStats
+            <ExternalMark />
+          </a>
+        )}
       </div>
     </section>
   );
@@ -339,26 +337,70 @@ function Card({ red }: { red?: boolean }) {
   return <span className={`inline-block h-3.5 w-2.5 rounded-[2px] ${red ? "bg-red-600" : "bg-yellow-400"}`} aria-hidden />;
 }
 
-function SeasonCard({ title, crest, s }: { title: string; crest?: string; s: PlayerSeason }) {
-  const cells: [string, React.ReactNode][] = [
-    ["ประตู", s.goals],
-    ["แอสซิสต์", s.assists],
-    ["ตัวจริง", s.starts],
-    ["ลงเล่น", s.apps],
-    ["ยิง (เข้ากรอบ)", <>{s.shots} <span className={`text-sm font-medium ${muted}`}>({s.shotsOnTarget})</span></>],
-    ["ประตูต่อนัด", s.apps ? (s.goals / s.apps).toFixed(2) : "–"],
-    ["ใบเหลือง", <span key="y" className="inline-flex items-center gap-2"><Card />{s.yellow}</span>],
-    ["ใบแดง", <span key="r" className="inline-flex items-center gap-2"><Card red />{s.red}</span>],
+function ExternalMark() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth={1.8} aria-hidden>
+      <path d="M6 3H3v10h10v-3M9 3h4v4M13 3 7 9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CardsCell({ s }: { s: PlayerSeason }) {
+  return (
+    <span className="inline-flex items-center gap-3">
+      <span className="inline-flex items-center gap-1.5">
+        <Card />
+        {s.yellow}
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <Card red />
+        {s.red}
+      </span>
+    </span>
+  );
+}
+
+/** The numbers worth showing for each position, six per competition. */
+function seasonCells(pos: Position, s: PlayerSeason): [string, React.ReactNode][] {
+  const per = (n: number) => (s.apps ? (n / s.apps).toFixed(2) : "–");
+  const apps: [string, React.ReactNode] = [
+    "ลงเล่น (ตัวจริง)",
+    <>
+      {s.apps} <span className={`text-sm font-medium ${muted}`}>({s.starts})</span>
+    </>,
   ];
+  const shots: [string, React.ReactNode] = [
+    "ยิง (เข้ากรอบ)",
+    <>
+      {s.shots} <span className={`text-sm font-medium ${muted}`}>({s.shotsOnTarget})</span>
+    </>,
+  ];
+  const cards: [string, React.ReactNode] = ["ใบเหลือง / แดง", <CardsCell key="c" s={s} />];
+  switch (pos) {
+    case "FW":
+      return [apps, ["ประตู", s.goals], ["แอสซิสต์", s.assists], shots, ["ประตูต่อนัด", per(s.goals)], cards];
+    case "MF":
+      return [apps, ["ประตู", s.goals], ["แอสซิสต์", s.assists], shots, ["ดึงฟาวล์", s.fouled], cards];
+    case "DF":
+      return [apps, ["เสียประตูขณะลงสนาม", s.conceded], ["เสียต่อนัด", per(s.conceded)], ["ประตู + แอสซิสต์", s.goals + s.assists], ["ฟาวล์", s.fouls], cards];
+    case "GK":
+      return [
+        apps,
+        ["เซฟ", s.saves],
+        ["% เซฟ", s.shotsFaced ? `${Math.round((s.saves / s.shotsFaced) * 100)}%` : "–"],
+        ["เสียประตู", s.conceded],
+        ["เสียต่อนัด", per(s.conceded)],
+        cards,
+      ];
+  }
+}
+
+function SeasonCard({ title, pos, s }: { title: string; pos: Position; s: PlayerSeason }) {
   return (
     <section className="rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <h3 className="flex items-center gap-2.5 border-b border-zinc-100 px-5 py-3.5 font-bold dark:border-zinc-800">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {crest && <img src={crest} alt="" className="h-6 w-6 object-contain" />}
-        {title}
-      </h3>
-      <dl className="grid grid-cols-2 gap-y-5 px-5 py-5 text-center sm:grid-cols-4">
-        {cells.map(([label, value]) => (
+      <h3 className="border-b border-zinc-100 px-5 py-3.5 font-bold dark:border-zinc-800">{title}</h3>
+      <dl className="grid grid-cols-2 gap-y-5 px-5 py-5 text-center sm:grid-cols-3">
+        {seasonCells(pos, s).map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dd className="text-2xl font-bold tabular-nums leading-none">{value}</dd>
             <dt className={`mt-1.5 text-xs ${muted}`}>{label}</dt>
@@ -477,18 +519,8 @@ export default function PlayerPage({ id }: { id: string }) {
               stats.error === "no_key" ? <NoKey /> : <Err msg={stats.message} onRetry={() => (setStats(null), setAttempt((n) => n + 1))} />
             ) : profile ? (
               <>
-                <SeasonCard title={`${player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"} ${seasonLabel(now)}`} s={profile.league} />
-                {profile.ucl && <SeasonCard title={`แชมเปียนส์ลีก ${seasonLabel(now)}`} s={profile.ucl} />}
-                {profile.league.goals + profile.league.assists + (profile.ucl ? profile.ucl.goals + profile.ucl.assists : 0) > 0 && (
-                  <section className={card}>
-                    <Involvement
-                      rows={[
-                        { title: player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา", row: profile.league },
-                        ...(profile.ucl ? [{ title: "แชมเปียนส์ลีก", row: profile.ucl }] : []),
-                      ]}
-                    />
-                  </section>
-                )}
+                <SeasonCard title={`${player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"} ${seasonLabel(now)}`} pos={player.pos} s={profile.league} />
+                {profile.ucl && <SeasonCard title={`แชมเปียนส์ลีก ${seasonLabel(now)}`} pos={player.pos} s={profile.ucl} />}
               </>
             ) : (
               <SeasonStats stats={stats} league={player.league} />
@@ -498,7 +530,7 @@ export default function PlayerPage({ id }: { id: string }) {
 
           <aside className="space-y-4">
             {profile && profile.traits.some((t) => t.pct !== null) && <Traits traits={profile.traits} vs={profile.traitsVs} />}
-            {data && <ScorerChart top={data.leagueTop ?? []} me={data.league} fdId={player.fdId} league={player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"} />}
+            {data && (player.pos === "FW" || player.pos === "MF") && <ScorerChart top={data.leagueTop ?? []} me={data.league} fdId={player.fdId} league={player.league === "epl" ? "พรีเมียร์ลีก" : "ลาลีกา"} />}
             {data && (
               <p className={`px-1 text-xs ${muted}`}>
                 ข้อมูลตัวนักเตะและสถิติจาก ESPN อัปเดตทุก 6 ชั่วโมง · ตารางดาวซัลโวจาก football-data.org

@@ -83,3 +83,34 @@ export function ageOn(dateOfBirth: string, now = Date.now()): number {
   if (d.getUTCMonth() < b.getUTCMonth() || (d.getUTCMonth() === b.getUTCMonth() && d.getUTCDate() < b.getUTCDate())) age--;
   return age;
 }
+
+// ---------- FootyStats ----------
+// FootyStats player pages live at /th/players/<country>/<name>. The slug is the
+// player's name in lower case without accents; known-by-one-name players use
+// their full name there, so those are listed here.
+const FOOTYSTATS_NAME: Record<string, string> = {
+  vinicius: "vinicius-junior",
+  raphinha: "raphinha",
+  pedri: "pedri",
+  rodri: "rodri",
+  gavi: "gavi",
+  koke: "koke",
+  bruno: "bruno-fernandes",
+};
+const COUNTRY_SLUG: Record<string, string> = { "Türkiye": "turkey", Turkey: "turkey" };
+const slug = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[øØ]/g, "o")
+    .replace(/[æÆ]/g, "ae")
+    .replace(/ß/g, "ss")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+/** Link to the player's in-depth stats on FootyStats (Thai), or null without a nationality. */
+export function footystatsUrl(p: Player, country: string | null | undefined): string | null {
+  if (!country) return null;
+  return `https://footystats.org/th/players/${COUNTRY_SLUG[country] ?? slug(country)}/${FOOTYSTATS_NAME[p.id] ?? slug(p.name)}`;
+}
