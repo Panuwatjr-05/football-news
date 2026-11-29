@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { bkkDay, bkkTime, dayLabel } from "@/lib/format";
 import { competitionTh, recordOf, RESULT_STYLE, RESULT_TH, resultFor, scoreFor, seasonLabel, type Result, type SeasonRecord } from "@/lib/season";
-import { PLAYERS, playerHref, POSITION_TH, type Player, type Position } from "@/lib/players";
+import { ageOn, PLAYERS, playerHref, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { isLive, isUpcoming, useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
 import type { ApiError, Article, Match, NewsResponse, SquadMember, StandingRow } from "@/lib/types";
@@ -148,43 +148,69 @@ function Squad({ squad, stars }: { squad: SquadMember[] | null | "error"; stars:
     .map((pos) => ({ pos, members: squad.filter((m) => m.pos === pos) }))
     .filter((g) => g.members.length > 0);
   return (
-    <div className="mt-4 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-      <h2 className="mb-3 text-sm text-zinc-600 dark:text-zinc-300">
-        ทีมชุดใหญ่ <span className="text-zinc-500 dark:text-zinc-400">· {squad.length} คน</span>
-      </h2>
-      <div className="space-y-3">
+    <details className="group/squad mt-4 border-t border-zinc-100 pt-3 dark:border-zinc-800">
+      <summary className="-mx-2 flex cursor-pointer list-none items-center gap-3 rounded-lg px-2 py-2 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 [&::-webkit-details-marker]:hidden">
+        <Icon name="user" className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+        <span className="font-semibold">ทีมชุดใหญ่</span>
+        <span className="text-sm text-zinc-500 dark:text-zinc-400">{squad.length} คน</span>
+        <span className="hidden items-center gap-1.5 sm:flex" aria-hidden>
+          {groups.map((g) => (
+            <span key={g.pos} className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+              {POSITION_TH[g.pos]} {g.members.length}
+            </span>
+          ))}
+        </span>
+        <span className="ml-auto flex items-center gap-1 text-sm font-medium text-pitch-ink">
+          <span className="group-open/squad:hidden">ดูรายชื่อ</span>
+          <span className="hidden group-open/squad:inline">ซ่อน</span>
+          <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 transition-transform group-open/squad:rotate-180" aria-hidden>
+            <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clipRule="evenodd" />
+          </svg>
+        </span>
+      </summary>
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {groups.map((g) => (
-          <div key={g.pos} className="sm:flex sm:gap-3">
-            <h3 className="mb-1.5 w-24 shrink-0 pt-1 text-xs font-semibold text-zinc-500 sm:mb-0 dark:text-zinc-400">
-              {POSITION_TH[g.pos]} <span className="font-normal">{g.members.length}</span>
+          <section key={g.pos} className="rounded-xl border border-zinc-200 dark:border-zinc-800" aria-label={POSITION_TH[g.pos]}>
+            <h3 className="flex items-baseline justify-between border-b border-zinc-100 px-3 py-2 text-sm font-semibold dark:border-zinc-800">
+              {POSITION_TH[g.pos]}
+              <span className="text-xs font-normal text-zinc-500 dark:text-zinc-400">{g.members.length} คน</span>
             </h3>
-            <ul className="flex flex-wrap gap-2">
+            <ul className="p-1">
               {g.members.map((m) => {
                 const star = starIds.has(m.id);
+                const meta = [m.dateOfBirth && `${ageOn(m.dateOfBirth)} ปี`, m.nationality].filter(Boolean).join(" · ");
                 return (
                   <li key={m.id}>
-                    <Link href={playerHref(m.id)} className={chip} lang="en" title={m.role ?? undefined}>
-                      {m.shirtNumber != null ? (
-                        <span className="min-w-[1.25rem] text-xs font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">{m.shirtNumber}</span>
-                      ) : (
-                        <Icon name="user" className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+                    <Link
+                      href={playerHref(m.id)}
+                      className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                      title={m.role ?? undefined}
+                    >
+                      {m.shirtNumber != null && (
+                        <span className="w-5 shrink-0 text-right text-xs font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">{m.shirtNumber}</span>
                       )}
-                      {m.name}
-                      {star && (
-                        <>
-                          <Icon name="star" filled className="h-3 w-3 text-amber-500" />
-                          <span className="sr-only">นักเตะดัง</span>
-                        </>
-                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-1 text-sm font-medium" lang="en">
+                          <span className="truncate">{m.name}</span>
+                          {star && (
+                            <>
+                              <Icon name="star" filled className="h-3 w-3 shrink-0 text-amber-500" />
+                              <span className="sr-only">นักเตะดัง</span>
+                            </>
+                          )}
+                        </span>
+                        {meta && <span className="block truncate text-xs text-zinc-500 dark:text-zinc-400">{meta}</span>}
+                      </span>
                     </Link>
                   </li>
                 );
               })}
             </ul>
-          </div>
+          </section>
         ))}
       </div>
-    </div>
+    </details>
   );
 }
 
