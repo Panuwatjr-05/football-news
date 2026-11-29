@@ -436,9 +436,8 @@ export default function NewsApp() {
 
           {tab === "romano" && (
             <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-sm font-black text-white" aria-hidden>
-                FR
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/romano.jpg" alt="Fabrizio Romano" width={48} height={48} className="h-12 w-12 shrink-0 rounded-full object-cover ring-2 ring-emerald-600" />
               <div className="min-w-0 flex-1">
                 <p className="font-bold" lang="en">
                   Fabrizio Romano <span className="font-semibold text-emerald-600 dark:text-emerald-400">“Here we go!”</span>
