@@ -203,8 +203,8 @@ function groups(t: Totals, pos: Position): Group[] {
       { label: "ประตู", total: t.goals, per90: true },
       { label: "ยิงทั้งหมด", total: t.shots, per90: true },
       { label: "ยิงเข้ากรอบ", total: t.shotsOnTarget, per90: true },
-      { label: "ยิงเข้ากรอบ %", total: pct(t.shotsOnTarget, t.shots), pct: true },
-      { label: "เปลี่ยนโอกาสเป็นประตู %", total: pct(t.goals, t.shots), pct: true },
+      { label: "ความแม่นยำการยิง", total: pct(t.shotsOnTarget, t.shots), pct: true },
+      { label: "อัตราการยิงเป็นประตู", total: pct(t.goals, t.shots), pct: true },
     ],
   };
   const creating: Group = {
@@ -234,7 +234,7 @@ function groups(t: Totals, pos: Position): Group[] {
     rows: [
       { label: "เซฟ", total: t.saves, per90: true },
       { label: "เจอยิงเข้ากรอบ", total: t.shotsFaced, per90: true },
-      { label: "เซฟสำเร็จ %", total: pct(t.saves, t.shotsFaced), pct: true },
+      { label: "อัตราการเซฟ", total: pct(t.saves, t.shotsFaced), pct: true },
       { label: "คลีนชีต", total: t.cleanSheets },
       { label: "เสียประตู", total: t.conceded, per90: true },
     ],
@@ -256,39 +256,55 @@ function groups(t: Totals, pos: Position): Group[] {
   }
 }
 
+/** One stat line: the season total, its rate per 90 minutes, and a bar for percentages. */
+function StatRow({ r, minutes }: { r: Row; minutes: number }) {
+  if (r.pct) {
+    const ok = Number.isFinite(r.total);
+    return (
+      <div className="py-2">
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <dt className="text-zinc-700 dark:text-zinc-300">{r.label}</dt>
+          <dd className="font-bold tabular-nums">{ok ? `${Math.round(r.total)}%` : "–"}</dd>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700" aria-hidden>
+          <div className="h-full rounded-full bg-[#0b7a45] dark:bg-[#1f9e5a]" style={{ width: `${ok ? Math.min(100, Math.max(r.total, 2)) : 0}%` }} />
+        </div>
+      </div>
+    );
+  }
+  const rate = r.per90 && minutes ? ((r.total / minutes) * 90).toFixed(2) : null;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto_4rem] items-baseline gap-3 py-2 text-sm">
+      <dt className="truncate text-zinc-700 dark:text-zinc-300">{r.label}</dt>
+      <dd className={`text-right text-base font-bold tabular-nums ${r.total ? "" : "text-zinc-400 dark:text-zinc-500"}`}>{r.total.toLocaleString("en-US")}</dd>
+      <dd className={`text-right text-xs tabular-nums ${muted}`}>{rate ?? ""}</dd>
+    </div>
+  );
+}
+
 function Performance({ t, pos }: { t: Totals; pos: Position }) {
-  const [p90, setP90] = useState(false);
-  const fmt = (r: Row) => {
-    if (r.pct) return Number.isFinite(r.total) ? `${Math.round(r.total)}%` : "–";
-    if (p90 && r.per90) return t.minutes ? ((r.total / t.minutes) * 90).toFixed(2) : "–";
-    return r.total.toLocaleString("en-US");
-  };
   return (
     <section className={cardCls}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 px-5 py-3 dark:border-zinc-800">
+      <div className="flex flex-wrap items-end justify-between gap-2 px-5 pb-1 pt-4">
         <div>
           <h3 className="font-bold">สถิติตลอดฤดูกาล</h3>
           <p className={`text-xs ${muted}`}>ลงเล่นรวม {t.minutes.toLocaleString("en-US")} นาที</p>
         </div>
-        <Toggle
-          value={p90 ? "p90" : "total"}
-          onChange={(v) => setP90(v === "p90")}
-          options={[
-            ["total", "รวม"],
-            ["p90", "ต่อ 90 นาที"],
-          ]}
-        />
       </div>
-      <div className="grid gap-x-8 px-5 py-2 sm:grid-cols-2">
+      <div className="columns-1 gap-3 p-3 sm:columns-2 sm:p-4">
         {groups(t, pos).map((g) => (
-          <div key={g.title} className="py-3">
-            <h4 className={`mb-1 text-xs font-semibold ${muted}`}>{g.title}</h4>
-            <dl>
+          <div key={g.title} className="mb-3 break-inside-avoid rounded-xl bg-zinc-50 px-4 pb-2 pt-3 dark:bg-zinc-800/50">
+            <div className="mb-1 grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-3">
+              <h4 className="flex items-center gap-2 text-sm font-bold">
+                <span className="h-3.5 w-1 rounded-full bg-[#0b7a45] dark:bg-[#1f9e5a]" aria-hidden />
+                {g.title}
+              </h4>
+              <span className={`text-right text-[11px] ${muted}`}>รวม</span>
+              <span className={`text-right text-[11px] ${muted}`}>ต่อ 90 นาที</span>
+            </div>
+            <dl className="divide-y divide-zinc-200/70 dark:divide-zinc-700/60">
               {g.rows.map((r) => (
-                <div key={r.label} className="flex items-baseline justify-between gap-3 border-b border-zinc-100 py-2 text-sm last:border-0 dark:border-zinc-800">
-                  <dt className="text-zinc-700 dark:text-zinc-300">{r.label}</dt>
-                  <dd className="font-bold tabular-nums">{fmt(r)}</dd>
-                </div>
+                <StatRow key={r.label} r={r} minutes={t.minutes} />
               ))}
             </dl>
           </div>
