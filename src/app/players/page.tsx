@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PageHeader, { HeaderLink } from "@/components/PageHeader";
-import { Crest, Err, NoKey } from "@/components/SidePanels";
+import { Err, NoKey } from "@/components/SidePanels";
 import { getScorers, NoKeyError } from "@/lib/football";
 import { PLAYER_BY_FD_ID, PLAYERS, POSITION_TH } from "@/lib/players";
 import { TEAM_BY_ID } from "@/lib/teams";
@@ -29,12 +29,10 @@ export default async function PlayersRoute({ searchParams }: PageProps<"/players
   } catch (e) {
     error = e instanceof NoKeyError ? "no_key" : (e as Error).message;
   }
-  const byFd = new Map(scorers.map((s) => [s.player.id, s]));
-  // Famous players, most goals first; the list order breaks ties.
-  const stars = PLAYERS.filter((p) => p.league === league)
-    .map((p, i) => ({ p, s: byFd.get(p.fdId), i }))
-    .sort((a, b) => (b.s?.goals ?? 0) - (a.s?.goals ?? 0) || a.i - b.i);
-  const top = scorers.slice(0, 10);
+  const top = scorers.slice(0, 20);
+  // Players we have a page for who aren't in the top 20, so their pages stay one tap away.
+  const inTop = new Set(top.map((t) => t.player.id));
+  const others = PLAYERS.filter((p) => p.league === league && !inTop.has(p.fdId));
 
   return (
     <div className="min-h-screen">
@@ -43,7 +41,7 @@ export default async function PlayersRoute({ searchParams }: PageProps<"/players
       </PageHeader>
       <main className="mx-auto max-w-4xl px-4 py-6">
         <h1 className="text-2xl font-bold">นักเตะ</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">นักเตะดังของแต่ละลีก กดชื่อเพื่อดูสถิติฤดูกาลนี้และข่าวล่าสุด</p>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">ดาวซัลโว 20 อันดับแรกของฤดูกาลนี้ กดชื่อเพื่อดูสถิติและข่าวล่าสุด</p>
 
         <nav className="mt-4 inline-flex rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-800" aria-label="เลือกลีก">
           {LEAGUES.map((l) => (
@@ -70,88 +68,69 @@ export default async function PlayersRoute({ searchParams }: PageProps<"/players
           </div>
         ) : null}
 
-        <h2 className="mb-3 mt-6 font-bold">นักเตะดัง</h2>
-        <ul className="grid overflow-hidden rounded-xl border border-zinc-200 bg-white sm:grid-cols-2 dark:border-zinc-800 dark:bg-zinc-900">
-          {stars.map(({ p, s }) => {
-            const team = TEAM_BY_ID[p.team];
-            return (
-              <li key={p.id} className="border-b border-zinc-100 sm:odd:border-r dark:border-zinc-800">
-                <Link href={`/player/${p.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={crestOf(team.fdId)} alt="" className="h-8 w-8 shrink-0 object-contain" loading="lazy" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold" lang="en">
-                      {p.name}
-                    </p>
-                    <p className={`truncate text-xs ${muted}`}>
-                      {POSITION_TH[p.pos]} · {team.name}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-lg font-bold tabular-nums leading-tight">{s?.goals ?? 0}</p>
-                    <p className={`text-xs ${muted}`}>ประตู</p>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-
         {top.length > 0 && (
           <>
-            <h2 className="mb-3 mt-8 font-bold">ดาวซัลโว 10 อันดับ</h2>
-            <div className="rounded-xl border border-zinc-200 bg-white px-3 sm:px-4 dark:border-zinc-800 dark:bg-zinc-900">
-              <table className="w-full text-sm">
-                <thead className={`text-xs ${muted}`}>
-                  <tr>
-                    <th scope="col" className="w-8 py-1.5 text-left font-medium">
-                      #
-                    </th>
-                    <th scope="col" className="py-1.5 text-left font-medium">
-                      นักเตะ
-                    </th>
-                    <th scope="col" className="w-12 py-1.5 text-right font-medium">
-                      นัด
-                    </th>
-                    <th scope="col" className="w-14 py-1.5 text-right font-medium">
-                      แอสซิสต์
-                    </th>
-                    <th scope="col" className="w-12 py-1.5 text-right font-medium">
-                      ประตู
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {top.map((s) => {
-                    const ours = PLAYER_BY_FD_ID[s.player.id];
-                    return (
-                      <tr key={s.player.id} className="border-t border-zinc-100 dark:border-zinc-800">
-                        <td className={`py-2 tabular-nums ${muted}`}>{s.rank}</td>
-                        <td className="py-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <Crest src={s.team.crest} />
-                            <div className="min-w-0">
-                              {ours ? (
-                                <Link href={`/player/${ours.id}`} className="font-medium hover:text-pitch-ink hover:underline" lang="en">
-                                  {s.player.name}
-                                </Link>
-                              ) : (
-                                <span className="font-medium" lang="en">
-                                  {s.player.name}
-                                </span>
-                              )}
-                              <span className={`ml-1.5 text-xs ${muted}`}>{s.team.name}</span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className={`py-2 text-right tabular-nums ${muted}`}>{s.played}</td>
-                        <td className={`py-2 text-right tabular-nums ${muted}`}>{s.assists}</td>
-                        <td className="py-2 text-right font-semibold tabular-nums">{s.goals}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            <h2 className="mb-3 mt-6 font-bold">Top 20 ดาวซัลโว</h2>
+            <ol className="grid overflow-hidden rounded-xl border border-zinc-200 bg-white sm:grid-cols-2 sm:grid-flow-col sm:grid-rows-10 dark:border-zinc-800 dark:bg-zinc-900">
+              {top.map((s, i) => {
+                const ours = PLAYER_BY_FD_ID[s.player.id];
+                const body = (
+                  <>
+                    <span
+                      className={`w-6 shrink-0 text-center text-sm font-bold tabular-nums ${i < 3 ? "text-pitch-ink" : muted}`}
+                      aria-label={`อันดับ ${s.rank}`}
+                    >
+                      {s.rank}
+                    </span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {s.team.crest ? <img src={s.team.crest} alt="" className="h-8 w-8 shrink-0 object-contain" loading="lazy" /> : <span className="h-8 w-8 shrink-0" />}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold" lang="en">
+                        {s.player.name}
+                      </p>
+                      <p className={`truncate text-xs ${muted}`}>
+                        {ours ? `${POSITION_TH[ours.pos]} · ` : ""}
+                        {s.team.name} · {s.played} นัด · {s.assists} แอสซิสต์
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-lg font-bold tabular-nums leading-tight">{s.goals}</p>
+                      <p className={`text-xs ${muted}`}>ประตู</p>
+                    </div>
+                  </>
+                );
+                const cls = "flex items-center gap-3 px-4 py-3";
+                return (
+                  <li key={s.player.id} className="border-b border-zinc-100 sm:[&:nth-child(-n+10)]:border-r dark:border-zinc-800">
+                    {ours ? (
+                      <Link href={`/player/${ours.id}`} className={`${cls} hover:bg-zinc-50 dark:hover:bg-zinc-800/60`}>
+                        {body}
+                      </Link>
+                    ) : (
+                      <div className={cls}>{body}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
+
+        {others.length > 0 && (
+          <>
+            <h2 className="mb-3 mt-8 font-bold">นักเตะคนอื่นที่มีหน้าโปรไฟล์</h2>
+            <div className="flex flex-wrap gap-2">
+              {others.map((p) => (
+                <Link
+                  key={p.id}
+                  href={`/player/${p.id}`}
+                  className="inline-flex items-center gap-2 rounded-full border border-zinc-200 bg-white py-1 pl-1 pr-3 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={crestOf(TEAM_BY_ID[p.team].fdId)} alt="" className="h-6 w-6 object-contain" loading="lazy" />
+                  <span lang="en">{p.name}</span>
+                </Link>
+              ))}
             </div>
           </>
         )}
