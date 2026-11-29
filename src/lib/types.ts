@@ -81,6 +81,18 @@ export interface ScorerRow {
   penalties: number;
 }
 
+/** One player of a club's first-team squad (football-data.org). */
+export interface SquadMember {
+  id: number;
+  name: string;
+  pos: "GK" | "DF" | "MF" | "FW";
+  /** Exact role as the API words it, e.g. "Centre-Back"; may just be the group. */
+  role: string | null;
+  dateOfBirth: string | null;
+  nationality: string | null;
+  shirtNumber: number | null;
+}
+
 export interface PersonInfo {
   id: number;
   name: string;

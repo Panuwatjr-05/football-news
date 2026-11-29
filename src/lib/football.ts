@@ -2,7 +2,8 @@ import "server-only";
 import { cacheTimes, readCache, writeCache } from "./db";
 import { PLAYERS } from "./players";
 import { TEAMS } from "./teams";
-import type { League, Match, PersonInfo, ScorerRow, StandingRow } from "./types";
+import type { Position } from "./players";
+import type { League, Match, PersonInfo, ScorerRow, SquadMember, StandingRow } from "./types";
 
 // Free tier of https://www.football-data.org — 10 requests/minute.
 // PL = Premier League, PD = Primera División (La Liga).
@@ -237,12 +238,64 @@ interface FdPerson {
   dateOfBirth?: string;
   nationality?: string;
   shirtNumber?: number | null;
+  position?: string | null;
+  section?: string | null;
+  currentTeam?: { id?: number; name?: string; shortName?: string } | null;
+}
+
+/**
+ * Our four position groups from football-data.org's wording, which is either the
+ * broad group ("Defence", "Offence") or the exact role ("Centre-Back", "Left Winger").
+ */
+export function positionGroup(raw: string | null | undefined): Position | null {
+  const s = (raw ?? "").toLowerCase();
+  if (!s) return null;
+  if (s.includes("goal") || s === "keeper") return "GK";
+  // Midfield first: "Defensive Midfield" is a midfielder.
+  if (s.includes("midfield")) return "MF";
+  if (s.includes("back") || s.includes("defen")) return "DF";
+  if (s.includes("offence") || s.includes("attack") || s.includes("forward") || s.includes("striker") || s.includes("wing")) return "FW";
+  return null;
 }
 
 /** Profile of a player; it rarely changes, so it is kept for a day. */
 export async function getPerson(fdId: number): Promise<PersonInfo> {
   const p = await fd<FdPerson>(`/persons/${fdId}`, 24 * 3_600_000);
   return { id: p.id, name: p.name, dateOfBirth: p.dateOfBirth, nationality: p.nationality, shirtNumber: p.shirtNumber ?? null };
+}
+
+/** A player's current club and position group, from the same cached profile. */
+export async function getPersonClub(fdId: number): Promise<{ name: string; teamFdId: number | null; teamName: string; pos: Position | null }> {
+  const p = await fd<FdPerson>(`/persons/${fdId}`, 24 * 3_600_000);
+  const t = p.currentTeam;
+  return {
+    name: p.name,
+    teamFdId: t?.id ?? null,
+    teamName: t?.shortName || t?.name || "",
+    pos: positionGroup(p.position) ?? positionGroup(p.section),
+  };
+}
+
+interface FdTeamDetail {
+  squad?: { id: number; name: string; position?: string | null; dateOfBirth?: string | null; nationality?: string | null; shirtNumber?: number | null }[];
+}
+
+const POS_ORDER: Record<Position, number> = { GK: 0, DF: 1, MF: 2, FW: 3 };
+
+/** A club's first-team squad, goalkeepers first. Squads change only in transfer windows, so keep it a day. */
+export async function getSquad(teamFdId: number): Promise<SquadMember[]> {
+  const data = await fd<FdTeamDetail>(`/teams/${teamFdId}`, 24 * 3_600_000);
+  return (data.squad ?? [])
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      pos: positionGroup(m.position) ?? "MF",
+      role: m.position ?? null,
+      dateOfBirth: m.dateOfBirth ?? null,
+      nationality: m.nationality ?? null,
+      shirtNumber: m.shirtNumber ?? null,
+    }))
+    .sort((a, b) => POS_ORDER[a.pos] - POS_ORDER[b.pos] || (a.shirtNumber ?? 999) - (b.shirtNumber ?? 999) || a.name.localeCompare(b.name));
 }
 
 // ---------- cache warm-up ----------
@@ -261,6 +314,7 @@ export async function warmCache(budget = 6): Promise<{ refreshed: string[]; fail
     { key: `/competitions/PD/standings`, ttl: TEN_MIN, run: () => getStandings("laliga") },
     ...(["PL", "PD", "CL"] as const).map((c) => ({ key: `/competitions/${c}/scorers?limit=100`, ttl: TEN_MIN, run: () => getScorers(c) })),
     ...TEAMS.map((t) => ({ key: `/teams/${t.fdId}/matches?season=${year}`, ttl: TEN_MIN, run: () => teamSeason(t.fdId, year) })),
+    ...TEAMS.map((t) => ({ key: `/teams/${t.fdId}`, ttl: 24 * 3_600_000, run: () => getSquad(t.fdId) })),
     ...PLAYERS.map((p) => ({ key: `/persons/${p.fdId}`, ttl: 24 * 3_600_000, run: () => getPerson(p.fdId) })),
   ];
   const ages = await cacheTimes(jobs.map((j) => `fd:${j.key}`));

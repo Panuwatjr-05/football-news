@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { bkkDay, bkkTime, dayLabel } from "@/lib/format";
 import { competitionTh, recordOf, RESULT_STYLE, RESULT_TH, resultFor, scoreFor, seasonLabel, type Result, type SeasonRecord } from "@/lib/season";
-import { PLAYERS } from "@/lib/players";
+import { PLAYERS, playerHref, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { isLive, isUpcoming, useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
-import type { ApiError, Article, Match, NewsResponse, StandingRow } from "@/lib/types";
+import type { ApiError, Article, Match, NewsResponse, SquadMember, StandingRow } from "@/lib/types";
 import ArticleCard, { LeagueChip } from "./ArticleCard";
 import { Icon } from "./Icon";
 import { countdown } from "./LiveBits";
@@ -121,6 +121,73 @@ function Stat({ label, value, sub }: { label: string; value: React.ReactNode; su
   );
 }
 
+const chip =
+  "inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800";
+
+/**
+ * The whole first-team squad, one row per position group, each player linking to
+ * their page. Until it loads (or if it can't), the well-known players stand in.
+ */
+function Squad({ squad, stars }: { squad: SquadMember[] | null | "error"; stars: Player[] }) {
+  const starIds = new Set(stars.map((p) => p.fdId));
+  if (!Array.isArray(squad)) {
+    if (stars.length === 0 && squad === "error") return null;
+    return (
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+        <span className="text-sm text-zinc-600 dark:text-zinc-300">{squad === null ? "กำลังโหลดรายชื่อนักเตะ…" : "นักเตะดัง"}</span>
+        {stars.map((p) => (
+          <Link key={p.id} href={`/player/${p.id}`} className={chip} lang="en">
+            <Icon name="user" className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+            {p.name}
+          </Link>
+        ))}
+      </div>
+    );
+  }
+  const groups = (["GK", "DF", "MF", "FW"] as Position[])
+    .map((pos) => ({ pos, members: squad.filter((m) => m.pos === pos) }))
+    .filter((g) => g.members.length > 0);
+  return (
+    <div className="mt-4 border-t border-zinc-100 pt-4 dark:border-zinc-800">
+      <h2 className="mb-3 text-sm text-zinc-600 dark:text-zinc-300">
+        ทีมชุดใหญ่ <span className="text-zinc-500 dark:text-zinc-400">· {squad.length} คน</span>
+      </h2>
+      <div className="space-y-3">
+        {groups.map((g) => (
+          <div key={g.pos} className="sm:flex sm:gap-3">
+            <h3 className="mb-1.5 w-24 shrink-0 pt-1 text-xs font-semibold text-zinc-500 sm:mb-0 dark:text-zinc-400">
+              {POSITION_TH[g.pos]} <span className="font-normal">{g.members.length}</span>
+            </h3>
+            <ul className="flex flex-wrap gap-2">
+              {g.members.map((m) => {
+                const star = starIds.has(m.id);
+                return (
+                  <li key={m.id}>
+                    <Link href={playerHref(m.id)} className={chip} lang="en" title={m.role ?? undefined}>
+                      {m.shirtNumber != null ? (
+                        <span className="min-w-[1.25rem] text-xs font-semibold tabular-nums text-zinc-500 dark:text-zinc-400">{m.shirtNumber}</span>
+                      ) : (
+                        <Icon name="user" className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+                      )}
+                      {m.name}
+                      {star && (
+                        <>
+                          <Icon name="star" filled className="h-3 w-3 text-amber-500" />
+                          <span className="sr-only">นักเตะดัง</span>
+                        </>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function TeamPage({ id }: { id: string }) {
   const team = TEAM_BY_ID[id];
   const now = useNow();
@@ -133,7 +200,14 @@ export default function TeamPage({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>("results");
   const [comp, setComp] = useState<string>("all");
 
+  const [squad, setSquad] = useState<SquadMember[] | null | "error">(null);
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    fetch(`/api/team/${id}/squad`)
+      .then((r) => r.json())
+      .then((d) => setSquad(Array.isArray(d.squad) && d.squad.length > 0 ? d.squad : "error"))
+      .catch(() => setSquad("error"));
+  }, [id]);
   useEffect(() => {
     fetch(`/api/team/${id}`)
       .then((r) => r.json())
@@ -262,22 +336,8 @@ export default function TeamPage({ id }: { id: string }) {
             </div>
           )}
 
-          {stars.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4 dark:border-zinc-800">
-              <span className="text-sm text-zinc-600 dark:text-zinc-300">นักเตะดัง</span>
-              {stars.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/player/${p.id}`}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                  lang="en"
-                >
-                  <Icon name="user" className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
-                  {p.name}
-                </Link>
-              ))}
-            </div>
-          )}
+          <Squad squad={squad} stars={stars} />
+
         </section>
 
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
