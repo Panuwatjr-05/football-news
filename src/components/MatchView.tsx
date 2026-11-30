@@ -519,9 +519,9 @@ function PitchPlayer({ p, side, photo }: { p: LineupPlayer; side: TeamSide; phot
     <li className="flex w-0 min-w-0 flex-1 flex-col items-center">
       <span className="relative">
         <span
-          className={`flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold tabular-nums shadow-sm ring-2 sm:h-12 sm:w-12 ${
+          className={`relative flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold tabular-nums shadow-sm ring-2 sm:h-12 sm:w-12 ${
             side === "home" ? "bg-zinc-900 text-white ring-white/80" : "bg-white text-zinc-900 ring-zinc-900/20"
-          } ${shot ? "items-end" : ""}`}
+          }`}
         >
           {shot ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -530,7 +530,8 @@ function PitchPlayer({ p, side, photo }: { p: LineupPlayer; side: TeamSide; phot
               alt=""
               loading="lazy"
               onError={() => setBroken(true)}
-              className={shot.cutout ? "h-[118%] w-full shrink-0 object-cover object-top" : "h-full w-full object-cover object-top"}
+              // Cut-outs are square with the head at the top edge: zoom in and drop them a little so the face fills the circle.
+              className={shot.cutout ? "absolute left-1/2 top-[6%] w-[165%] max-w-none -translate-x-1/2" : "h-full w-full object-cover object-top"}
             />
           ) : (
             p.number
