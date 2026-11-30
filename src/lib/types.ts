@@ -93,6 +93,13 @@ export interface SquadMember {
   shirtNumber: number | null;
 }
 
+/** A player's photo (TheSportsDB). */
+export interface PlayerPhoto {
+  url: string;
+  /** A cut-out has a transparent background; otherwise it is a rectangular photo. */
+  cutout: boolean;
+}
+
 /** A match highlights video on YouTube. */
 export interface Highlight {
   videoId: string;

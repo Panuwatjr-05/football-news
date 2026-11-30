@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ageOn, detectPlayers, footystatsUrl, PLAYER_BY_ID, PLAYERS, playerHref, POSITION_TH, type Player, type Position } from "@/lib/players";
 import { useNow, useStored } from "@/lib/stores";
 import { TEAM_BY_ID } from "@/lib/teams";
-import type { ApiError, Article, CareerSeason, NewsResponse, PlayerMatch, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
+import type { ApiError, Article, CareerSeason, NewsResponse, PlayerMatch, PlayerPhoto, PlayerProfile, PlayerSeason, PlayerStats, PlayerTrait, ScorerRow } from "@/lib/types";
 import ArticleCard from "./ArticleCard";
 import PlayerSeasonPanel from "./PlayerSeasonPanel";
 import TransferChart from "./TransferChart";
@@ -262,7 +262,55 @@ function clubOf(player: Player): Club {
   return t ? { id: t.id, fdId: t.fdId, name: t.name } : { id: null, fdId: player.club?.fdId ?? 0, name: player.club?.name ?? "" };
 }
 
-function Hero({ player, profile, shirt, now }: { player: Player; profile: PlayerProfile | null; shirt: number | string | null; now: number }) {
+/**
+ * The player's photo in a rounded tile, the club crest as a badge in its corner.
+ * Without a photo (or until it loads) the crest fills the tile instead.
+ */
+function Portrait({ photo, crest, name, shirt }: { photo: PlayerPhoto | null; crest: string; name: string; shirt: number | string | null }) {
+  const [broken, setBroken] = useState(false);
+  const show = photo && !broken;
+  return (
+    <div className={`relative shrink-0 ${show ? "h-24 w-24 sm:h-28 sm:w-28" : "h-20 w-20"}`}>
+      <div className="flex h-full w-full items-center justify-center overflow-hidden rounded-2xl bg-white/90 shadow-sm">
+        {show ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={photo.url}
+            alt={name}
+            onError={() => setBroken(true)}
+            className={photo.cutout ? "mt-auto h-[112%] w-full object-cover object-top" : "h-full w-full object-cover object-top"}
+          />
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={crest} alt="" className="h-12 w-12 object-contain" />
+        )}
+      </div>
+      {show && (
+        <span className="absolute -left-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-white shadow ring-2 ring-white">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={crest} alt="" className="h-6 w-6 object-contain" />
+        </span>
+      )}
+      {shirt ? (
+        <span className="absolute -bottom-2 -right-2 rounded-lg bg-black px-2 py-0.5 text-sm font-black tabular-nums text-white ring-2 ring-white">{shirt}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function Hero({
+  player,
+  profile,
+  photo,
+  shirt,
+  now,
+}: {
+  player: Player;
+  profile: PlayerProfile | null;
+  photo: PlayerPhoto | null;
+  shirt: number | string | null;
+  now: number;
+}) {
   const team = clubOf(player);
   const color = profile?.teamColor ?? null;
   const ink = color ? (lum(color) > 0.45 ? "#18181b" : "#ffffff") : undefined;
@@ -270,13 +318,7 @@ function Hero({ player, profile, shirt, now }: { player: Player; profile: Player
   return (
     <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="player-name">
       <div className={`flex items-center gap-4 px-5 py-5 sm:gap-5 ${color ? "" : "bg-zinc-900 text-white"}`} style={color ? { background: color, color: ink } : undefined}>
-        <div className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-white/90 shadow-sm">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={crestOf(team.fdId)} alt="" className="h-12 w-12 object-contain" />
-          {shirt ? (
-            <span className="absolute -bottom-2 -right-2 rounded-lg bg-black px-2 py-0.5 text-sm font-black tabular-nums text-white ring-2 ring-white">{shirt}</span>
-          ) : null}
-        </div>
+        <Portrait photo={photo} crest={crestOf(team.fdId)} name={player.name} shirt={shirt} />
         <div className="min-w-0 flex-1">
           <h1 id="player-name" className="text-2xl font-bold leading-tight text-balance sm:text-3xl" lang="en">
             {player.name}
@@ -501,7 +543,16 @@ export default function PlayerPage({ player }: { player: Player }) {
   const [attempt, setAttempt] = useState(0);
   const [career, setCareer] = useState<CareerSeason[] | null>(null);
   const [matches, setMatches] = useState<PlayerMatch[] | null>(null);
+  // Tagged with its player, so moving to another player never shows the last one's face.
+  const [shot, setShot] = useState<{ id: string; photo: PlayerPhoto | null } | null>(null);
+  const photo = shot?.id === id ? shot.photo : null;
 
+  useEffect(() => {
+    fetch(`/api/player/${id}/photo`)
+      .then((r) => r.json())
+      .then((d: { photo?: PlayerPhoto | null }) => setShot({ id, photo: d.photo ?? null }))
+      .catch(() => setShot({ id, photo: null }));
+  }, [id]);
   useEffect(() => {
     fetch(`/api/player/${id}`)
       .then((r) => r.json())
@@ -547,7 +598,7 @@ export default function PlayerPage({ player }: { player: Player }) {
       <main className="mx-auto max-w-6xl px-4 py-6">
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="space-y-4">
-            <Hero player={player} profile={profile} shirt={profile?.jersey ?? person?.shirtNumber ?? null} now={now} />
+            <Hero player={player} profile={profile} photo={photo} shirt={profile?.jersey ?? person?.shirtNumber ?? null} now={now} />
 
             {/* season stats */}
             <h2 className="pt-2 text-lg font-bold">สถิติฤดูกาล {seasonLabel(now)}</h2>
