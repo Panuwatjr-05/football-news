@@ -48,10 +48,16 @@ async function find(name: string, dob: string | null, club: string | null): Prom
   const ranked = found
     .map((p) => {
       let score = 0;
-      if (day && p.dateBorn === day) score += 4;
-      else if (day && p.dateBorn) return null; // A namesake born on another day.
-      if (nameKey(p.strPlayer ?? "") === want) score += 2;
-      if (clubKey && p.strTeam && (nameKey(p.strTeam).includes(clubKey) || clubKey.includes(nameKey(p.strTeam)))) score += 1;
+      const born = Boolean(day && p.dateBorn === day);
+      if (day && p.dateBorn && !born) return null; // A namesake born on another day.
+      const exact = nameKey(p.strPlayer ?? "") === want;
+      const sameClub = Boolean(clubKey && p.strTeam && (nameKey(p.strTeam).includes(clubKey) || clubKey.includes(nameKey(p.strTeam))));
+      // The search also matches parts of names ("Pedri" finds Pedrinho): without the birth
+      // date to go on, a near-miss name only counts when the club matches too.
+      if (!born && !exact && !sameClub) return null;
+      if (born) score += 4;
+      if (exact) score += 2;
+      if (sameClub) score += 1;
       if (p.strCutout) score += 1;
       return { p, score };
     })

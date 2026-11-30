@@ -632,28 +632,34 @@ type Photos = Record<string, PlayerPhoto | null>;
 
 /** Photos of the starters, fetched in one go (TheSportsDB, cached on the server). */
 function useStarterPhotos(lineups: NonNullable<MatchDetail["espn"]>["lineups"], home: MatchTeam, away: MatchTeam): Photos {
-  const wanted = (["home", "away"] as const).flatMap((side) =>
+  const [h, a] = (["home", "away"] as const).map((side) =>
     (lineups[side]?.lines.flat() ?? [])
       .filter((p) => p.espnId)
       .map((p) => ({ id: p.espnId!, name: p.name, team: (side === "home" ? home : away).name })),
   );
+  // Alternate the two sides: lookups are rationed, so both teams fill in together.
+  const wanted = Array.from({ length: Math.max(h.length, a.length) }, (_, i) => [h[i], a[i]]).flat().filter((w) => w !== undefined);
   const key = wanted.map((w) => w.id).join(",");
   const [got, setGot] = useState<{ key: string; photos: Photos }>({ key: "", photos: {} });
   useEffect(() => {
     if (!key) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // A fresh line-up is looked up a burst at a time; ask again for the rest (TheSportsDB allows ~10 lookups a minute).
-    const load = (tries: number) =>
-      fetch("/api/lineup-photos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(wanted) })
+    // A fresh line-up is looked up a few players at a time (TheSportsDB allows ~10 lookups a
+    // minute), so keep asking for the ones still pending, for up to 10 minutes.
+    const load = (todo: typeof wanted, tries: number) =>
+      fetch("/api/lineup-photos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(todo) })
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { photos?: Photos; pending?: string[] } | null) => {
-          if (!alive || !d?.photos) return;
-          setGot({ key, photos: d.photos });
-          if (d.pending?.length && tries < 6) timer = setTimeout(() => load(tries + 1), 40_000);
+          if (!alive) return;
+          if (d?.photos) setGot((g) => ({ key, photos: { ...(g.key === key ? g.photos : {}), ...d.photos } }));
+          const left = d ? todo.filter((w) => d.pending?.includes(w.id)) : todo;
+          if (left.length && tries < 20) timer = setTimeout(() => load(left, tries + 1), 30_000);
         })
-        .catch(() => {});
-    load(0);
+        .catch(() => {
+          if (alive && tries < 20) timer = setTimeout(() => load(todo, tries + 1), 30_000);
+        });
+    load(wanted, 0);
     return () => {
       alive = false;
       clearTimeout(timer);
