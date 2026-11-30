@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { bkkDay, bkkTime, dayLabel } from "@/lib/format";
 import { competitionTh } from "@/lib/season";
 import { TEAM_BY_FD_ID } from "@/lib/teams";
-import type { Lineup, LineupPlayer, MatchDetail, MatchEvent, MatchTeam, TeamSide } from "@/lib/types";
+import type { Highlight, Lineup, LineupPlayer, MatchDetail, MatchEvent, MatchTeam, TeamSide } from "@/lib/types";
 import { Icon } from "./Icon";
 import PageHeader, { HeaderLink } from "./PageHeader";
 
@@ -190,6 +190,107 @@ function Scoreboard({ data }: { data: MatchDetail }) {
             ))}
           </ul>
         </div>
+      )}
+    </section>
+  );
+}
+
+// ---------- highlights ----------
+
+function PlayMark({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 28 20" className={className} aria-hidden>
+      <rect width="28" height="20" rx="5" fill="#FF0000" />
+      <path d="M11 6v8l7-4z" fill="#fff" />
+    </svg>
+  );
+}
+
+/**
+ * YouTube highlights of a finished match from official channels (broadcasters,
+ * the league, the clubs), with a YouTube search as the way out when there are none yet.
+ */
+function Highlights({ m }: { m: MatchDetail["match"] }) {
+  const [videos, setVideos] = useState<Highlight[] | null | "error">(null);
+  useEffect(() => {
+    const p = new URLSearchParams({ id: String(m.id), home: m.home.name, away: m.away.name, date: m.utcDate });
+    if (m.home.id) p.set("homeId", String(m.home.id));
+    if (m.away.id) p.set("awayId", String(m.away.id));
+    fetch(`/api/highlights?${p}`)
+      .then((r) => r.json())
+      .then((d) => setVideos(Array.isArray(d.videos) ? d.videos : "error"))
+      .catch(() => setVideos("error"));
+  }, [m.id, m.home.id, m.home.name, m.away.id, m.away.name, m.utcDate]);
+
+  const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${m.home.name} vs ${m.away.name} highlights`)}`;
+  const [main, ...more] = Array.isArray(videos) ? videos : [];
+  const watch = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+
+  return (
+    <section className="mt-4 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-900" aria-labelledby="hl-heading">
+      <div className="mb-3 flex items-center gap-2">
+        <PlayMark className="h-4 w-5" />
+        <h2 id="hl-heading" className="font-bold">
+          ไฮไลต์
+        </h2>
+        <a href={searchUrl} target="_blank" rel="noopener noreferrer" className={`ml-auto text-xs hover:underline ${muted}`}>
+          ค้นหาบน YouTube ↗
+        </a>
+      </div>
+
+      {videos === null ? (
+        <div className="flex animate-pulse gap-3" aria-label="กำลังหาคลิปไฮไลต์">
+          <div className="aspect-video w-40 shrink-0 rounded-lg bg-zinc-200 sm:w-56 dark:bg-zinc-800" />
+          <div className="flex-1 space-y-2 pt-1">
+            <div className="h-4 w-4/5 rounded bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-3 w-1/3 rounded bg-zinc-200 dark:bg-zinc-800" />
+          </div>
+        </div>
+      ) : !main ? (
+        <p className={`text-sm ${muted}`}>
+          {videos === "error" ? "หาคลิปไฮไลต์ไม่สำเร็จ" : "ยังไม่มีคลิปไฮไลต์จากช่องทางการ ปกติจะขึ้นหลังจบเกม 1–2 ชั่วโมง"} ·{" "}
+          <a href={searchUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-pitch-ink hover:underline">
+            ค้นหาบน YouTube
+          </a>
+        </p>
+      ) : (
+        <>
+          <a href={watch(main.videoId)} target="_blank" rel="noopener noreferrer" className="group flex gap-3 sm:gap-4">
+            <span className="relative aspect-video w-40 shrink-0 overflow-hidden rounded-lg bg-zinc-200 sm:w-56 dark:bg-zinc-800">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`https://i.ytimg.com/vi/${main.videoId}/mqdefault.jpg`} alt="" className="h-full w-full object-cover transition group-hover:scale-105" loading="lazy" />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/10 transition group-hover:bg-black/25">
+                <PlayMark className="h-8 w-11 drop-shadow" />
+              </span>
+              {main.duration && (
+                <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 text-xs font-medium tabular-nums text-white">{main.duration}</span>
+              )}
+            </span>
+            <span className="min-w-0 flex-1 pt-0.5">
+              <span className="line-clamp-3 text-sm font-semibold leading-snug group-hover:underline">{main.title}</span>
+              <span className={`mt-1 block text-xs ${muted}`}>{main.channel}</span>
+            </span>
+          </a>
+          {more.length > 0 && (
+            <ul className="mt-3 border-t border-zinc-100 pt-2 dark:border-zinc-800">
+              {more.map((v) => (
+                <li key={v.videoId}>
+                  <a
+                    href={watch(v.videoId)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="-mx-2 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-800/60"
+                  >
+                    <PlayMark className="h-3 w-4 shrink-0" />
+                    <span className="shrink-0 font-medium">{v.channel}</span>
+                    <span className={`min-w-0 flex-1 truncate ${muted}`}>{v.title}</span>
+                    {v.duration && <span className={`shrink-0 text-xs tabular-nums ${muted}`}>{v.duration}</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
     </section>
   );
@@ -589,6 +690,7 @@ export default function MatchView({ data }: { data: MatchDetail }) {
 
       <main className="mx-auto max-w-3xl px-4 py-6">
         <Scoreboard data={data} />
+        {(m.status === "FINISHED" || espn?.state === "post") && <Highlights m={m} />}
         {espn && espn.state !== "pre" && <Standouts espn={espn} home={m.home} away={m.away} />}
 
         {espn ? (

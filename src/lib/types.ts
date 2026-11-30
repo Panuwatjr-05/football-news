@@ -93,6 +93,15 @@ export interface SquadMember {
   shirtNumber: number | null;
 }
 
+/** A match highlights video on YouTube. */
+export interface Highlight {
+  videoId: string;
+  title: string;
+  channel: string;
+  /** "5:42" */
+  duration: string;
+}
+
 export interface PersonInfo {
   id: number;
   name: string;

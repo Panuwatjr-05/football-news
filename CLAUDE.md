@@ -21,6 +21,7 @@
 | RSS (BBC, Guardian, Sky, ESPN, Football España, ไทยรัฐ, ข่าวสด, มติชน, Google News TH) + Fabrizio Romano | ฟีดข่าว | `src/lib/news.ts`, `src/lib/cluster.ts` |
 | football-data.org (free tier, 10 ครั้ง/นาที) | ผลบอล, ตาราง, ดาวซัลโว, โปรไฟล์นักเตะ, **รายชื่อนักเตะทั้งทีม** | `src/lib/football.ts` |
 | ESPN public API (ไม่ต้องใช้คีย์) | timeline แมตช์, สถิติทีม, ไลน์อัป, ประวัตินักเตะ, สถิตินักเตะ | `src/lib/espn.ts`, `src/lib/espnPlayers.ts` |
+| YouTube search page (ไม่ใช้ API key) | คลิปไฮไลต์ของนัดที่จบแล้ว รับเฉพาะช่องทางการ (Monomax, TrueVisions, LALIGA, beIN, Sky, NBC และช่องของสโมสร) | `src/lib/highlights.ts` |
 | พิมพ์เอง | ค่าตัวนักเตะ (ไม่มีฟีดฟรี) | `src/lib/transfers.ts` |
 
 ทุกครั้งที่เรียก football-data จะผ่าน `fd()` ใน `football.ts`: เช็ก memory ก่อน แล้วไป cache ใน Postgres แล้วค่อยเรียก API ถ้า API ไม่ตอบหรือติดโควตา จะใช้ข้อมูลเก่าที่เก็บไว้แทน
@@ -30,7 +31,7 @@
 
 - `/`: ฟีดข่าว แท็บ ทั้งหมด / พรีเมียร์ลีก / ลาลีกา / ซื้อขาย / Fabrizio Romano / ทีมโปรด / บันทึก, สกอร์สด, แจ้งเตือน
 - `/team/<id>`: ฟอร์ม สถิติฤดูกาล ผล โปรแกรม ข่าว ตารางคะแนนรอบ ๆ ทีม และ**รายชื่อทีมชุดใหญ่ทั้งหมด** (แบ่งตามตำแหน่ง กดเข้าหน้านักเตะได้)
-- `/match/<id>`: timeline สถิติ ไลน์อัป และคะแนนนักเตะ
+- `/match/<id>`: timeline สถิติ ไลน์อัป คะแนนนักเตะ และ**คลิปไฮไลต์จาก YouTube** เมื่อแข่งจบ (`/api/highlights` เก็บผลไว้ใน cache ถ้ายังไม่มีคลิปจะค้นใหม่ทุก 30 นาที)
 - `/player/<id>`: ประวัติ สถิติฤดูกาล (รวมและต่อ 90 นาที) match log กราฟค่าตัว เรดาร์ความสามารถ และลิงก์ FootyStats
 - `/players`: ดาวซัลโว 20 อันดับ, `/table`: ตารางคะแนนเต็ม
 
