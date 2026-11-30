@@ -22,7 +22,7 @@
 | football-data.org (free tier, 10 ครั้ง/นาที) | ผลบอล, ตาราง, ดาวซัลโว, โปรไฟล์นักเตะ, **รายชื่อนักเตะทั้งทีม** | `src/lib/football.ts` |
 | ESPN public API (ไม่ต้องใช้คีย์) | timeline แมตช์, สถิติทีม, ไลน์อัป, ประวัตินักเตะ, สถิตินักเตะ | `src/lib/espn.ts`, `src/lib/espnPlayers.ts` |
 | YouTube search page (ไม่ใช้ API key) | คลิปไฮไลต์ของนัดที่จบแล้ว รับเฉพาะช่องทางการ (Monomax, TrueVisions, LALIGA, beIN, Sky, NBC และช่องของสโมสร) | `src/lib/highlights.ts` |
-| TheSportsDB (คีย์ฟรี `123`, ประมาณ 30 ครั้ง/นาที) | รูปนักเตะแบบไดคัท (PNG พื้นใส) ใช้วันเกิดจาก ESPN กันคนชื่อซ้ำ เก็บ cache 30 วัน | `src/lib/photos.ts` |
+| TheSportsDB (คีย์ฟรี `123`, ประมาณ 10 ครั้ง/นาที) | รูปนักเตะแบบไดคัท (PNG พื้นใส) ใช้วันเกิดจาก ESPN กันคนชื่อซ้ำ เก็บ cache 30 วัน ใช้ทั้งหน้านักเตะและรูปบนสนามไลน์อัป (`/api/lineup-photos` ทยอยดึงทีละรอบ) | `src/lib/photos.ts` |
 | พิมพ์เอง | ค่าตัวนักเตะ (ไม่มีฟีดฟรี) | `src/lib/transfers.ts` |
 
 ทุกครั้งที่เรียก football-data จะผ่าน `fd()` ใน `football.ts`: เช็ก memory ก่อน แล้วไป cache ใน Postgres แล้วค่อยเรียก API ถ้า API ไม่ตอบหรือติดโควตา จะใช้ข้อมูลเก่าที่เก็บไว้แทน

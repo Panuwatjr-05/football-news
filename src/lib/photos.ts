@@ -3,7 +3,7 @@ import { readCache, writeCache } from "./db";
 import { nameKey } from "./espnPlayers";
 import type { PlayerPhoto } from "./types";
 
-// Player photos from TheSportsDB (free public key "123", about 30 requests a minute).
+// Player photos from TheSportsDB (free public key "123", about 10 requests a minute).
 // It has a transparent cut-out for most first-team players, including youngsters
 // that ESPN has no headshot for. Photos rarely change, so they are kept for a month.
 
@@ -18,11 +18,22 @@ interface SdbPlayer {
 }
 
 
+// TheSportsDB answers 429 after ~10 lookups in a minute and keeps refusing while it is
+// pressed, so we spend at most 8 a minute ourselves, and back off a minute after a 429.
+// A lookup over budget fails fast; callers try again later (cached photos are still served).
+const recent: number[] = [];
+let pausedUntil = 0;
+
 async function search(name: string): Promise<SdbPlayer[]> {
+  const now = Date.now();
+  while (recent.length && now - recent[0] > 60_000) recent.shift();
+  if (now < pausedUntil || recent.length >= 8) throw new Error("TheSportsDB rate limit");
+  recent.push(now);
   const res = await fetch(`https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=${encodeURIComponent(name)}`, {
     cache: "no-store",
     signal: AbortSignal.timeout(8_000),
   });
+  if (res.status === 429) pausedUntil = Date.now() + 60_000;
   if (!res.ok) throw new Error(`TheSportsDB responded ${res.status}`);
   const data = (await res.json()) as { player?: SdbPlayer[] | null };
   return data.player ?? [];

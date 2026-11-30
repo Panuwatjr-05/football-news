@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { bkkDay, bkkTime, dayLabel } from "@/lib/format";
 import { competitionTh } from "@/lib/season";
 import { TEAM_BY_FD_ID } from "@/lib/teams";
-import type { Highlight, Lineup, LineupPlayer, MatchDetail, MatchEvent, MatchTeam, TeamSide } from "@/lib/types";
+import type { Highlight, Lineup, LineupPlayer, MatchDetail, MatchEvent, MatchTeam, PlayerPhoto, TeamSide } from "@/lib/types";
 import { Icon } from "./Icon";
 import PageHeader, { HeaderLink } from "./PageHeader";
 
@@ -512,16 +512,29 @@ function Standouts({ espn, home, away }: { espn: NonNullable<MatchDetail["espn"]
 
 // ---------- line-ups ----------
 
-function PitchPlayer({ p, side }: { p: LineupPlayer; side: TeamSide }) {
+function PitchPlayer({ p, side, photo }: { p: LineupPlayer; side: TeamSide; photo?: PlayerPhoto | null }) {
+  const [broken, setBroken] = useState(false);
+  const shot = photo && !broken ? photo : null;
   return (
     <li className="flex w-0 min-w-0 flex-1 flex-col items-center">
       <span className="relative">
         <span
-          className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold tabular-nums shadow-sm ring-2 sm:h-10 sm:w-10 ${
+          className={`flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold tabular-nums shadow-sm ring-2 sm:h-12 sm:w-12 ${
             side === "home" ? "bg-zinc-900 text-white ring-white/80" : "bg-white text-zinc-900 ring-zinc-900/20"
-          }`}
+          } ${shot ? "items-end" : ""}`}
         >
-          {p.number}
+          {shot ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={shot.url}
+              alt=""
+              loading="lazy"
+              onError={() => setBroken(true)}
+              className={shot.cutout ? "h-[118%] w-full shrink-0 object-cover object-top" : "h-full w-full object-cover object-top"}
+            />
+          ) : (
+            p.number
+          )}
         </span>
         {(p.yellow > 0 || p.red > 0) && (
           <span className="absolute -bottom-1 -left-1.5">
@@ -546,13 +559,14 @@ function PitchPlayer({ p, side }: { p: LineupPlayer; side: TeamSide }) {
         )}
       </span>
       <span className="mt-1 w-full truncate px-0.5 text-center text-[11px] font-medium leading-tight text-white drop-shadow sm:text-xs" lang="en">
+        {shot && <span className="mr-1 font-bold tabular-nums opacity-75">{p.number}</span>}
         {p.short}
       </span>
     </li>
   );
 }
 
-function Half({ lineup, side, team }: { lineup: Lineup; side: TeamSide; team: MatchTeam }) {
+function Half({ lineup, side, team, photos }: { lineup: Lineup; side: TeamSide; team: MatchTeam; photos: Photos }) {
   // Lines run right-to-left from the team's view. Home attacks downwards (keeper at the top),
   // so its right side is on the viewer's left; away attacks upwards, so its lines are mirrored.
   const lines = side === "home" ? lineup.lines : [...lineup.lines].reverse().map((l) => [...l].reverse());
@@ -571,7 +585,7 @@ function Half({ lineup, side, team }: { lineup: Lineup; side: TeamSide; team: Ma
         {lines.map((line, i) => (
           <ul key={i} className="flex items-start justify-around">
             {line.map((p) => (
-              <PitchPlayer key={p.name} p={p} side={side} />
+              <PitchPlayer key={p.name} p={p} side={side} photo={p.espnId ? photos[p.espnId] : undefined} />
             ))}
           </ul>
         ))}
@@ -613,7 +627,44 @@ function Bench({ lineup, team }: { lineup: Lineup; team: MatchTeam }) {
   );
 }
 
+type Photos = Record<string, PlayerPhoto | null>;
+
+/** Photos of the starters, fetched in one go (TheSportsDB, cached on the server). */
+function useStarterPhotos(lineups: NonNullable<MatchDetail["espn"]>["lineups"], home: MatchTeam, away: MatchTeam): Photos {
+  const wanted = (["home", "away"] as const).flatMap((side) =>
+    (lineups[side]?.lines.flat() ?? [])
+      .filter((p) => p.espnId)
+      .map((p) => ({ id: p.espnId!, name: p.name, team: (side === "home" ? home : away).name })),
+  );
+  const key = wanted.map((w) => w.id).join(",");
+  const [got, setGot] = useState<{ key: string; photos: Photos }>({ key: "", photos: {} });
+  useEffect(() => {
+    if (!key) return;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A fresh line-up is looked up a burst at a time; ask again for the rest (TheSportsDB allows ~10 lookups a minute).
+    const load = (tries: number) =>
+      fetch("/api/lineup-photos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(wanted) })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { photos?: Photos; pending?: string[] } | null) => {
+          if (!alive || !d?.photos) return;
+          setGot({ key, photos: d.photos });
+          if (d.pending?.length && tries < 6) timer = setTimeout(() => load(tries + 1), 40_000);
+        })
+        .catch(() => {});
+    load(0);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+    // `wanted` is rebuilt every render; `key` says when it really changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return got.key === key ? got.photos : {};
+}
+
 function Lineups({ lineups, home, away }: { lineups: NonNullable<MatchDetail["espn"]>["lineups"]; home: MatchTeam; away: MatchTeam }) {
+  const photos = useStarterPhotos(lineups, home, away);
   if (!lineups.home || !lineups.away) return <Empty text="ยังไม่ประกาศรายชื่อผู้เล่น ปกติจะประกาศก่อนเริ่มเกมประมาณ 1 ชั่วโมง" />;
   return (
     <div>
@@ -628,8 +679,8 @@ function Lineups({ lineups, home, away }: { lineups: NonNullable<MatchDetail["es
         <div className="pointer-events-none absolute left-1/2 top-3 h-14 w-2/5 -translate-x-1/2 border-2 border-t-0 border-white/40" aria-hidden />
         <div className="pointer-events-none absolute bottom-3 left-1/2 h-14 w-2/5 -translate-x-1/2 border-2 border-b-0 border-white/40" aria-hidden />
         <div className="relative flex flex-1 flex-col">
-          <Half lineup={lineups.home} side="home" team={home} />
-          <Half lineup={lineups.away} side="away" team={away} />
+          <Half lineup={lineups.home} side="home" team={home} photos={photos} />
+          <Half lineup={lineups.away} side="away" team={away} photos={photos} />
         </div>
       </div>
 
