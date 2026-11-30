@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { hasDb } from "@/lib/db";
+import { getAllCompScorers } from "@/lib/allScorers";
 import { warmPlayers } from "@/lib/espnPlayers";
 import { warmCache } from "@/lib/football";
 import { getNews } from "@/lib/news";
@@ -28,6 +29,8 @@ export async function GET(req: Request) {
   // player pages always have a saved copy when visitors arrive in a burst.
   const squads = await warmPlayers().catch(() => 0);
   const warm = await warmCache(Math.min(Number(new URL(req.url).searchParams.get("warm")) || 6, 9)).catch(() => null);
+  // Cup goals for the all-competition scorer lists come from ESPN a player at a time: fetch them here, not on a visit.
+  await Promise.allSettled([getAllCompScorers("epl"), getAllCompScorers("laliga")]);
   const down = data.sources.filter((s) => !s.ok).map((s) => s.name);
   return Response.json({
     ok: true,

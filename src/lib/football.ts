@@ -128,7 +128,7 @@ export async function getMatch(id: number): Promise<Match> {
 }
 
 /** Year the current European season started in (seasons run August–May). */
-function seasonYear(): number {
+export function seasonYear(): number {
   const [y, m] = bkkDate(0).split("-").map(Number);
   return m >= 7 ? y : y - 1;
 }

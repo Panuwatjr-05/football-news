@@ -256,6 +256,85 @@ export async function warmPlayers(): Promise<number> {
   return lists.reduce((n, r) => n + (r.status === "fulfilled" ? r.value.length : 0), 0);
 }
 
+// ---------- cups ----------
+
+/** Club competitions besides the league and the Champions League (which football-data covers). */
+const CUPS: Record<League, string[]> = {
+  epl: ["eng.fa", "eng.league_cup", "eng.charity", "uefa.europa", "uefa.europa.conf", "uefa.super_cup"],
+  laliga: ["esp.copa_del_rey", "esp.super_cup", "uefa.europa", "uefa.europa.conf", "uefa.super_cup"],
+};
+
+/** A player's goals and assists this season in those other competitions. */
+export interface CupTally {
+  goals: number;
+  assists: number;
+}
+
+interface EspnStatsPage {
+  filters?: { name: string; options?: { value: string }[] }[];
+  categories?: { labels?: string[]; names?: string[]; statistics?: { season?: { year: number }; stats: string[] }[] }[];
+}
+
+const STATS = (id: string, league?: string) =>
+  `https://site.web.api.espn.com/apis/common/v3/sports/soccer/athletes/${id}/stats${league ? `?league=${league}` : ""}`;
+
+async function cupTally(espnId: string, league: League, season: number): Promise<CupTally> {
+  // The stats page lists every competition the player has played in; ask only for those.
+  const first = await json<EspnStatsPage>(STATS(espnId));
+  const played = new Set(first.filters?.find((f) => f.name === "league")?.options?.map((o) => o.value) ?? []);
+  const pages = await Promise.all(CUPS[league].filter((c) => played.has(c)).map((c) => json<EspnStatsPage>(STATS(espnId, c))));
+  const tally = { goals: 0, assists: 0 };
+  for (const p of pages) {
+    const cat = p.categories?.[0];
+    const labels = cat?.labels ?? cat?.names ?? [];
+    for (const row of cat?.statistics ?? []) {
+      if (row.season?.year !== season) continue;
+      tally.goals += Number(row.stats[labels.indexOf("G")]) || 0;
+      tally.assists += Number(row.stats[labels.indexOf("A")]) || 0;
+    }
+  }
+  return tally;
+}
+
+/**
+ * Cup goals for several players at once (null for anyone we can't find on ESPN).
+ * Each player's tally is cached for 3 hours; cups are played a few times a season.
+ */
+export async function getCupTallies(
+  league: League,
+  wanted: { key: string; name: string; aliases?: string[] }[],
+  season: number,
+): Promise<Record<string, CupTally | null>> {
+  const all = await players(SLUG[league]);
+  const out: Record<string, CupTally | null> = {};
+  let next = 0;
+  const worker = async () => {
+    while (next < wanted.length) {
+      const w = wanted[next++];
+      const me = find(all, w.name, w.aliases ?? []);
+      if (!me) {
+        out[w.key] = null;
+        continue;
+      }
+      const key = `espn:cups:${me.id}:${season}`;
+      const hit = await readCache<CupTally>(key).catch(() => null);
+      if (hit && Date.now() - hit.ts < 3 * 3_600_000) {
+        out[w.key] = hit.data;
+        continue;
+      }
+      try {
+        const data = await cupTally(me.id, league, season);
+        await writeCache(key, data).catch(() => {});
+        out[w.key] = data;
+      } catch {
+        out[w.key] = hit?.data ?? null;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  return out;
+}
+
 // ---------- career ----------
 
 interface EspnCareer {

@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import PageHeader, { HeaderLink } from "@/components/PageHeader";
 import { Err, NoKey } from "@/components/SidePanels";
-import { getScorers, NoKeyError } from "@/lib/football";
+import { getAllCompScorers, type AllCompScorer } from "@/lib/allScorers";
+import { NoKeyError } from "@/lib/football";
 import { PLAYER_BY_FD_ID, playerHref, PLAYERS, POSITION_TH } from "@/lib/players";
 import { TEAM_BY_ID } from "@/lib/teams";
-import type { League, ScorerRow } from "@/lib/types";
+import type { League } from "@/lib/types";
 
-// Goal counts come from an in-memory cache that refreshes every 10 minutes.
+// Goal counts come from caches that refresh every 10 minutes (cups: every 3 hours).
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "นักเตะ · บอลเดลี่" };
@@ -19,13 +20,17 @@ const LEAGUES: { id: League; label: string }[] = [
 const crestOf = (fdId: number) => `https://crests.football-data.org/${fdId}.png`;
 const muted = "text-zinc-500 dark:text-zinc-400";
 
+/** "ลีก 10 · UCL 5 · ถ้วย 1", leaving out competitions without a goal (the league is always shown). */
+const breakdown = (s: AllCompScorer) =>
+  [`ลีก ${s.league}`, s.ucl ? `UCL ${s.ucl}` : "", s.cups ? `ถ้วย ${s.cups}` : ""].filter(Boolean).join(" · ");
+
 export default async function PlayersRoute({ searchParams }: PageProps<"/players">) {
   const league: League = (await searchParams).league === "laliga" ? "laliga" : "epl";
 
-  let scorers: ScorerRow[] = [];
+  let scorers: AllCompScorer[] = [];
   let error: string | null = null;
   try {
-    scorers = await getScorers(league === "epl" ? "PL" : "PD");
+    scorers = await getAllCompScorers(league);
   } catch (e) {
     error = e instanceof NoKeyError ? "no_key" : (e as Error).message;
   }
@@ -41,7 +46,7 @@ export default async function PlayersRoute({ searchParams }: PageProps<"/players
       </PageHeader>
       <main className="mx-auto max-w-4xl px-4 py-6">
         <h1 className="text-2xl font-bold">นักเตะ</h1>
-        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">ดาวซัลโว 20 อันดับแรกของฤดูกาลนี้ กดชื่อเพื่อดูสถิติและข่าวล่าสุด</p>
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-300">ดาวซัลโว 20 อันดับแรกของฤดูกาลนี้ นับรวมทุกรายการ (ลีก, UCL, ถ้วยในประเทศ, ยูโรปาลีก และซูเปอร์คัพ) กดชื่อเพื่อดูสถิติและข่าวล่าสุด</p>
 
         <nav className="mt-4 inline-flex rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-800" aria-label="เลือกลีก">
           {LEAGUES.map((l) => (
@@ -70,7 +75,7 @@ export default async function PlayersRoute({ searchParams }: PageProps<"/players
 
         {top.length > 0 && (
           <>
-            <h2 className="mb-3 mt-6 font-bold">Top 20 ดาวซัลโว</h2>
+            <h2 className="mb-3 mt-6 font-bold">Top 20 ดาวซัลโว ทุกรายการ</h2>
             <ol className="grid overflow-hidden rounded-xl border border-zinc-200 bg-white sm:grid-cols-2 sm:grid-flow-col sm:grid-rows-10 dark:border-zinc-800 dark:bg-zinc-900">
               {top.map((s, i) => {
                 const ours = PLAYER_BY_FD_ID[s.player.id];
@@ -90,7 +95,7 @@ export default async function PlayersRoute({ searchParams }: PageProps<"/players
                       </p>
                       <p className={`truncate text-xs ${muted}`}>
                         {ours ? `${POSITION_TH[ours.pos]} · ` : ""}
-                        {s.team.name} · {s.played} นัด · {s.assists} แอสซิสต์
+                        {s.team.name} · {breakdown(s)} · {s.assists} แอสซิสต์
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
